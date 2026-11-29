@@ -83,6 +83,25 @@ MaterialPanel::MaterialPanel(GraphModel* model, QWidget* parent) : QWidget(paren
         form->addRow(QString::fromLatin1(materialSlotInfo(slot).label), row);
     }
 
+    {
+        auto* row = new QWidget;
+        auto* layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        m_physicsMaterial = new QLineEdit;
+        m_physicsMaterial->setPlaceholderText("default");
+        m_physicsMaterial->setToolTip("Physics material (.physmat): density and acoustics");
+        auto* browse = new QToolButton;
+        browse->setText("…");
+        layout->addWidget(m_physicsMaterial);
+        layout->addWidget(browse);
+        connect(browse, &QToolButton::clicked, this, &MaterialPanel::browsePhysicsMaterial);
+        connect(m_physicsMaterial, &QLineEdit::editingFinished, this, [this] {
+            const QString text = m_physicsMaterial->text().trimmed();
+            apply(QString(), [text](MaterialSettings& m) { m.physicsMaterial = text; });
+        });
+        form->addRow("Physics Material", row);
+    }
+
     connect(m_model, &GraphModel::materialChanged, this, &MaterialPanel::refresh);
     refresh();
 }
@@ -135,6 +154,10 @@ void MaterialPanel::refresh()
         const QSignalBlocker block(m_textures[i]);
         m_textures[i]->setText(m.textures[i]);
     }
+    {
+        const QSignalBlocker block(m_physicsMaterial);
+        m_physicsMaterial->setText(m.physicsMaterial);
+    }
     for (const auto& r : m_refreshers) r();
 }
 
@@ -159,19 +182,33 @@ void MaterialPanel::browseTexture(int slot)
     const QString path = QFileDialog::getOpenFileName(this, "Choose texture", m_contentRoot,
                                                       "Images (*.png *.jpg *.jpeg *.bmp *.tga *.ktex);;All files (*)");
     if (path.isEmpty()) return;
+    const QString relative = pickRelative(path, "texture");
+    if (relative.isEmpty()) return;
+    apply(QString(), [slot, relative](MaterialSettings& m) { m.textures[slot] = relative; });
+}
 
+void MaterialPanel::browsePhysicsMaterial()
+{
+    const QString path = QFileDialog::getOpenFileName(this, "Choose physics material", m_contentRoot,
+                                                      "Physics materials (*.physmat);;All files (*)");
+    if (path.isEmpty()) return;
+    const QString relative = pickRelative(path, "physics material");
+    if (relative.isEmpty()) return;
+    apply(QString(), [relative](MaterialSettings& m) { m.physicsMaterial = relative; });
+}
+
+QString MaterialPanel::pickRelative(const QString& path, const QString& what)
+{
     if (m_contentRoot.isEmpty()) {
         m_contentRoot = findContentRoot(path);
         if (!m_contentRoot.isEmpty()) emit contentRootFound(m_contentRoot);
     }
     const QString relative = contentRelativePath(m_contentRoot, path);
-    if (relative.isEmpty()) {
-        QMessageBox::warning(this, "Texture outside content",
-                             "Materials reference textures relative to the content folder. "
-                             "Open the project (File > Open Project) and pick a texture inside it.");
-        return;
-    }
-    apply(QString(), [slot, relative](MaterialSettings& m) { m.textures[slot] = relative; });
+    if (relative.isEmpty())
+        QMessageBox::warning(this, QString("%1 outside content").arg(what.left(1).toUpper() + what.mid(1)),
+                             QString("Materials reference files relative to the content folder. "
+                                     "Open the project (File > Open Project) and pick a %1 inside it.").arg(what));
+    return relative;
 }
 
 } // namespace sne

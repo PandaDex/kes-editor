@@ -4,6 +4,7 @@
 #include "modules/map/MapEditorTab.h"
 #include "modules/modelEditor/ModelEditorModules.h"
 #include "modules/particles/ParticleTab.h"
+#include "modules/physicsMaterial/PhysicsMaterialTab.h"
 #include "modules/rmlPreview/RmlPreviewTab.h"
 #include "modules/shaderGraph/ShaderGraphTab.h"
 #include "modules/texture/TextureEditorTab.h"
@@ -21,4 +22,5 @@ void registerBuiltinModules(ModuleRegistry& registry)
     registry.add(std::make_unique<kle::LocalizationModule>());
     registry.add(std::make_unique<rmlp::RmlPreviewModule>());
     registry.add(std::make_unique<ktx::TextureModule>());
+    registry.add(std::make_unique<kphys::PhysicsMaterialModule>());
 }

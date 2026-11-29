@@ -25,6 +25,14 @@ namespace
 }
 )";
 
+    const char *kPhysicsMaterial = R"(PhysicsMaterial {
+    Density = 1000
+    Absorption = "0.1,0.2,0.3"
+    Scattering = 0.05
+    Transmission = "0.1,0.05,0.03"
+}
+)";
+
     const char *kUiPanel = R"(<rml>
 <head>
     <title>{name}</title>
@@ -206,6 +214,7 @@ const QList<AssetTemplate> &assetTemplates()
     static const QList<AssetTemplate> templates = {
         {"Material", "mat", "materials", kMaterial, false},
         {"Material (Shader Graph)", "mat", "materials", kMaterial, true},
+        {"Physics Material", "physmat", "physics", kPhysicsMaterial, true},
         {"UI Panel", "rml", "ui", kUiPanel, false},
         {"UI Menu", "rml", "ui", kUiMenu, false},
         {"UI HUD", "rml", "ui", kUiHud, false},

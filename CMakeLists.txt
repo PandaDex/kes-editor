@@ -25,6 +25,7 @@ add_library(forge_engine STATIC
     ${KES_ENGINE_DIR}/particle_sim.cpp
     ${KES_ENGINE_DIR}/texture_format.cpp
     ${KES_ENGINE_DIR}/texture_cook.cpp
+    ${KES_ENGINE_DIR}/physics_material.cpp
     engine/EngineFileIo.cpp)
 target_include_directories(forge_engine PUBLIC ${KES_ENGINE_DIR})
 target_compile_definitions(forge_engine PUBLIC KES_PROFILING=0 _CRT_SECURE_NO_WARNINGS NOMINMAX)
@@ -144,7 +145,7 @@ add_custom_command(TARGET forge POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_dire
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test shadergraph_test modeleditor_test animstatemachine_test localization_test project_test particles_test rmlpreview_test particleview_test assetbrowser_test layout_test assetdrop_test texture_test)
+    foreach(test shadergraph_test modeleditor_test animstatemachine_test localization_test project_test particles_test rmlpreview_test particleview_test assetbrowser_test layout_test assetdrop_test texture_test physmat_test)
         add_executable(forge_${test} tests/${test}.cpp)
         target_link_libraries(forge_${test} PRIVATE forge_core)
         target_compile_definitions(forge_${test} PRIVATE KES_GAME_CONTENT="${CMAKE_CURRENT_SOURCE_DIR}/../../game/content")

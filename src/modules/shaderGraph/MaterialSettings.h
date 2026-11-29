@@ -37,6 +37,7 @@ struct MaterialSettings {
     bool doubleSided = false;
     bool castShadows = true;
     std::array<QString, MaterialSlotCount> textures;
+    QString physicsMaterial;
 
     QJsonObject toJson() const;
     static MaterialSettings fromJson(const QJsonObject& obj);

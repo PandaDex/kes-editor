@@ -70,6 +70,7 @@ QJsonObject MaterialSettings::toJson() const
     for (int i = 0; i < MaterialSlotCount; ++i)
         if (!textures[i].isEmpty()) tex[kSlots[i].jsonKey] = textures[i];
     o["textures"] = tex;
+    if (!physicsMaterial.isEmpty()) o["physicsMaterial"] = physicsMaterial;
     return o;
 }
 
@@ -90,6 +91,7 @@ MaterialSettings MaterialSettings::fromJson(const QJsonObject& o)
     m.castShadows = o.value("castShadows").toBool(m.castShadows);
     const QJsonObject tex = o.value("textures").toObject();
     for (int i = 0; i < MaterialSlotCount; ++i) m.textures[i] = tex.value(kSlots[i].jsonKey).toString();
+    m.physicsMaterial = o.value("physicsMaterial").toString();
     return m;
 }
 
@@ -125,6 +127,7 @@ MaterialSettings MaterialSettings::fromMatFile(const QString& text)
         else if (key == "Transparent") m.transparent = flag;
         else if (key == "DoubleSided") m.doubleSided = flag;
         else if (key == "CastShadows") m.castShadows = flag;
+        else if (key == "PhysicsMaterial") m.physicsMaterial = value;
         else {
             for (int i = 0; i < MaterialSlotCount; ++i)
                 if (key == QLatin1String(kSlots[i].matKey)) m.textures[i] = value;
@@ -149,6 +152,7 @@ QString MaterialSettings::toMatFile(const QString& shaderPath) const
     if (normalScale != 1.0) l << "    NormalScale = " + number(normalScale);
     if (occlusionStrength != 1.0) l << "    OcclusionStrength = " + number(occlusionStrength);
     if (emissiveIntensity != 1.0) l << "    EmissiveIntensity = " + number(emissiveIntensity);
+    if (!physicsMaterial.isEmpty()) l << "    PhysicsMaterial = " + quoted(physicsMaterial);
     l << "    AlphaCutoff = " + number(alphaCutoff);
     l << "    Lit = " + boolText(lit);
     l << "    Transparent = " + boolText(transparent);

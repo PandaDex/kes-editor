@@ -40,7 +40,7 @@ namespace AssetTypes
                 { "ogg", { sound, "OGG" } }, { "flac", { sound, "FLAC" } },
                 { "rml", { ui, "UI Document" } }, { "rcss", { ui, "UI Style" } },
                 { "po", { text, "Localization" } },
-                { "mat", { material, "Material" } },
+                { "mat", { material, "Material" } }, { "physmat", { material, "Physics Material" } },
                 { "slangnodes", { shader, "Shader Graph" } }, { "slang", { shader, "Shader" } }, { "shader", { shader, "Shader" } },
                 { "kfx", { fx, "Particles" } },
                 { "imap", { data, "Input Map" } }, { "kproject", { data, "Project" } }, { "ini", { data, "Config" } },
