@@ -61,3 +61,14 @@
 	Restitution(float) : "Restitution" : 0 : "Bounciness."
 	RollingResistance(float) : "Rolling Resistance" : 0.1 : "Stops spheres rolling forever."
 ]
+
+@BaseClass = Occlusion
+[
+	Occluder(choices) : "Occluder" : "" : "Hides what is behind it from the camera. Auto: large opaque static meshes." =
+	[
+		"" : "Auto"
+		"Always" : "Always"
+		"Never" : "Never"
+	]
+	OcclusionCulled(boolean) : "Occlusion Culled" : 1 : "Can be hidden by occluders. Off: drawn whenever in view."
+]

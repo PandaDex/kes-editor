@@ -122,7 +122,7 @@
 	output OnMapSpawn(void) : "Fired after every map entity has started."
 ]
 
-@PointClass base(Targetname, Angles, RigidBody) color(200 120 255) size(-16 -16 -16, 16 16 16)
+@PointClass base(Targetname, Angles, RigidBody, Occlusion) color(200 120 255) size(-16 -16 -16, 16 16 16)
 	= StaticMeshEntity : "Model without animation (.kmodel)."
 [
 	Model(studio) : "Model" : : "Mesh asset (.kmodel)"
@@ -136,7 +136,7 @@
 	]
 ]
 
-@PointClass base(Targetname, Angles, RigidBody) color(220 100 255) size(-16 -16 -16, 16 16 16)
+@PointClass base(Targetname, Angles, RigidBody, Occlusion) color(220 100 255) size(-16 -16 -16, 16 16 16)
 	= SkinnedModelEntity : "Animated model (.kmodel with bones)."
 [
 	Model(studio) : "Model" : : "Mesh asset (.kmodel)"
@@ -155,7 +155,7 @@
 // ---------------------------------------------------------------- solid entities
 // Solid entities get "Size" from their brush bounds automatically.
 
-@SolidClass base(Targetname, RigidBody, Kill) color(0 160 255)
+@SolidClass base(Targetname, RigidBody, Kill, Occlusion) color(0 160 255)
 	= BrushEntity : "Brush geometry owned by an entity, so it can move, hide or toggle."
 [
 	Solid(boolean) : "Solid" : 1 : "Collide with the brushes."
