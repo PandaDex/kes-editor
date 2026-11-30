@@ -29,22 +29,45 @@ namespace AssetTypes
                 sound(0xe8, 0x95, 0x3c), ui(0x3c, 0xb8, 0xb0), shader(0xe0, 0xc0, 0x4a), material(0xf5, 0xb5, 0x4a),
                 text(0xc0, 0x6c, 0x9c), fx(0xf0, 0x7a, 0x4a), data(0x8a, 0x93, 0xa6);
             static const QHash<QString, Kind> table = {
-                { "fmap", { map, "Map" } }, { "fmapc", { map, "Compiled Map" } },
-                { "kmodel", { model, "Model" } }, { "fbx", { model, "FBX" } }, { "gltf", { model, "glTF" } },
-                { "glb", { model, "glTF" } }, { "obj", { model, "OBJ" } },
-                { "kanim", { anim, "Animation" } }, { "ag", { anim, "Anim Graph" } }, { "kagraph", { anim, "Anim Graph" } },
-                { "ktex", { texture, "Texture" } }, { "png", { texture, "PNG" } }, { "jpg", { texture, "JPEG" } },
-                { "jpeg", { texture, "JPEG" } }, { "bmp", { texture, "Bitmap" } }, { "tga", { texture, "TGA" } },
-                { "tif", { texture, "TIFF" } }, { "tiff", { texture, "TIFF" } },
-                { "ksound", { sound, "Sound" } }, { "wav", { sound, "WAV" } }, { "mp3", { sound, "MP3" } },
-                { "ogg", { sound, "OGG" } }, { "flac", { sound, "FLAC" } },
-                { "rml", { ui, "UI Document" } }, { "rcss", { ui, "UI Style" } },
+                { "fmap", { map, "Map" } },
+                { "fmapc", { map, "Compiled Map" } },
+                { "kmodel", { model, "Model" } },
+                { "fbx", { model, "FBX" } },
+                { "gltf", { model, "glTF" } },
+                { "glb", { model, "glTF" } },
+                { "obj", { model, "OBJ" } },
+                { "kanim", { anim, "Animation" } },
+                { "ag", { anim, "Anim Graph" } },
+                { "kagraph", { anim, "Anim Graph" } },
+                { "ktex", { texture, "Texture" } },
+                { "png", { texture, "PNG" } },
+                { "jpg", { texture, "JPEG" } },
+                { "jpeg", { texture, "JPEG" } },
+                { "bmp", { texture, "Bitmap" } },
+                { "tga", { texture, "TGA" } },
+                { "tif", { texture, "TIFF" } },
+                { "tiff", { texture, "TIFF" } },
+                { "kenv", { texture, "Environment" } },
+                { "hdr", { texture, "HDR" } },
+                { "snd", { sound, "Sound" } },
+                { "wav", { sound, "WAV" } },
+                { "mp3", { sound, "MP3" } },
+                { "ogg", { sound, "OGG" } },
+                { "flac", { sound, "FLAC" } },
+                { "rml", { ui, "UI Document" } },
+                { "rcss", { ui, "UI Style" } },
                 { "po", { text, "Localization" } },
-                { "mat", { material, "Material" } }, { "physmat", { material, "Physics Material" } },
-                { "slangnodes", { shader, "Shader Graph" } }, { "slang", { shader, "Shader" } }, { "shader", { shader, "Shader" } },
+                { "mat", { material, "Material" } },
+                { "physmat", { material, "Physics Material" } },
+                { "slangnodes", { shader, "Shader Graph" } },
+                { "slang", { shader, "Shader" } },
+                { "shader", { shader, "Shader" } },
                 { "kfx", { fx, "Particles" } },
-                { "imap", { data, "Input Map" } }, { "kproject", { data, "Project" } }, { "ini", { data, "Config" } },
-                { "json", { data, "JSON" } }, { "dec", { data, "Entities" } },
+                { "imap", { data, "Input Map" } },
+                { "kproject", { data, "Project" } },
+                { "ini", { data, "Config" } },
+                { "json", { data, "JSON" } },
+                { "dec", { data, "Entities" } },
             };
             return table;
         }
@@ -143,7 +166,8 @@ void AssetTileDelegate::paint(QPainter* p, const QStyleOptionViewItem& option, c
         fill = QColor(0x3a, 0x2f, 0x19);
     else if (hovered)
         fill = QColor(0x1d, 0x22, 0x2c);
-    p->setPen(selected ? QPen(kes::style::accent(), 1.2) : folder ? Qt::NoPen : QPen(QColor(0x1c, 0x20, 0x29), 1));
+    p->setPen(selected ? QPen(kes::style::accent(), 1.2) : folder ? Qt::NoPen
+                                                                  : QPen(QColor(0x1c, 0x20, 0x29), 1));
     p->setBrush(fill);
     p->drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
 

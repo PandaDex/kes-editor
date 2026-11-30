@@ -21,7 +21,7 @@ namespace
         int line = 0;
     };
 
-    QVector<Tok> tokenize(const QString &src)
+    QVector<Tok> tokenize(const QString& src)
     {
         QVector<Tok> out;
         int i = 0, line = 1;
@@ -59,27 +59,27 @@ namespace
                     s += src[j];
                     ++j;
                 }
-                out.push_back({Tok::String, s, line});
+                out.push_back({ Tok::String, s, line });
                 i = j + 1;
                 continue;
             }
             if (isSym(c))
             {
-                out.push_back({Tok::Sym, QString(c), line});
+                out.push_back({ Tok::Sym, QString(c), line });
                 ++i;
                 continue;
             }
             int j = i;
             while (j < n && !src[j].isSpace() && !isSym(src[j]) && src[j] != '"')
                 ++j;
-            out.push_back({Tok::Ident, src.mid(i, j - i), line});
+            out.push_back({ Tok::Ident, src.mid(i, j - i), line });
             i = j;
         }
-        out.push_back({Tok::End, {}, line});
+        out.push_back({ Tok::End, {}, line });
         return out;
     }
 
-    PropType typeFromName(const QString &t)
+    PropType typeFromName(const QString& t)
     {
         const QString s = t.toLower();
         if (s == "integer")
@@ -103,7 +103,8 @@ namespace
         if (s == "target_destination" || s == "target_name_or_class" || s == "node_dest")
             return PropType::TargetDest;
         if (s == "studio" || s == "model" || s == "sprite" || s == "decal" || s == "material" || s == "sound" ||
-            s == "particlesystem" || s == "scene" || s == "vmat" || s == "vmdl" || s == "animgraph" || s == "animation")
+            s == "particlesystem" || s == "scene" || s == "vmat" || s == "vmdl" || s == "animgraph" || s == "animation" ||
+            s == "environment")
             return PropType::Asset;
         return PropType::String;
     }
@@ -113,13 +114,13 @@ namespace
         QVector<Tok> t;
         int p = 0;
         QString file;
-        QVector<ClassDef> *out = nullptr;
-        QStringList *errors = nullptr;
-        QSet<QString> *visited = nullptr;
+        QVector<ClassDef>* out = nullptr;
+        QStringList* errors = nullptr;
+        QSet<QString>* visited = nullptr;
         int depth = 0;
         QString defaultGroup; // @Group "Name" applies to the classes after it in this file
 
-        const Tok &peek(int o = 0) const { return t[std::min(p + o, int(t.size()) - 1)]; }
+        const Tok& peek(int o = 0) const { return t[std::min(p + o, int(t.size()) - 1)]; }
         Tok next()
         {
             Tok k = peek();
@@ -130,10 +131,10 @@ namespace
         bool atEnd() const { return peek().type == Tok::End; }
         bool isSym(char c, int o = 0) const
         {
-            const Tok &k = peek(o);
+            const Tok& k = peek(o);
             return k.type == Tok::Sym && k.s.size() == 1 && k.s[0] == QLatin1Char(c);
         }
-        void err(const QString &m)
+        void err(const QString& m)
         {
             errors->push_back(QString("%1:%2: %3").arg(QFileInfo(file).fileName()).arg(peek().line).arg(m));
         }
@@ -220,7 +221,7 @@ namespace
             return {};
         }
 
-        static QVector3D vec(const QStringList &l)
+        static QVector3D vec(const QStringList& l)
         {
             return QVector3D(l.value(0).toFloat(), l.value(1).toFloat(), l.value(2).toFloat());
         }
@@ -242,7 +243,7 @@ namespace
                 else if (dir == "solidclass")
                     parseClass(ClassKind::Solid);
                 else if (dir == "pointclass" || dir == "npcclass" || dir == "keyframeclass" ||
-                         dir == "moveclass" || dir == "filterclass")
+                    dir == "moveclass" || dir == "filterclass")
                     parseClass(ClassKind::Point);
                 else if (dir == "include")
                     parseInclude();
@@ -275,8 +276,8 @@ namespace
                 const QString k = m.s.toLower();
                 if (k == "base")
                 {
-                    for (const auto &g : args)
-                        for (const QString &s : g)
+                    for (const auto& g : args)
+                        for (const QString& s : g)
                             c.bases << s;
                 }
                 else if (k == "group" && !args.isEmpty())
@@ -342,7 +343,7 @@ namespace
             out->push_back(c);
         }
 
-        void parseBody(ClassDef &c)
+        void parseBody(ClassDef& c)
         {
             while (!atEnd() && !isSym(']'))
             {
@@ -377,7 +378,7 @@ namespace
             }
         }
 
-        void parseProperty(ClassDef &c)
+        void parseProperty(ClassDef& c)
         {
             PropertyDef pd;
             pd.key = next().s;
@@ -449,9 +450,9 @@ namespace
                         parseValue();
                     }
                     if (pd.type == PropType::Flags)
-                        pd.flags.push_back({val.toInt(), label, extra == "1"});
+                        pd.flags.push_back({ val.toInt(), label, extra == "1" });
                     else
-                        pd.choices.push_back({val, label.isEmpty() ? val : label});
+                        pd.choices.push_back({ val, label.isEmpty() ? val : label });
                 }
                 if (isSym(']'))
                     next();
@@ -459,7 +460,7 @@ namespace
             if (pd.type == PropType::Flags)
             {
                 int v = 0;
-                for (const FlagItem &fi : pd.flags)
+                for (const FlagItem& fi : pd.flags)
                     if (fi.defaultOn)
                         v |= fi.bit;
                 pd.defaultValue = QString::number(v);
@@ -468,8 +469,8 @@ namespace
         }
     };
 
-    bool parseDecFile(const QString &path, QVector<ClassDef> &out, QStringList &errors,
-                      QSet<QString> &visited, int depth);
+    bool parseDecFile(const QString& path, QVector<ClassDef>& out, QStringList& errors,
+        QSet<QString>& visited, int depth);
 
     void Parser::parseInclude()
     {
@@ -483,8 +484,8 @@ namespace
         parseDecFile(inc, *out, *errors, *visited, depth + 1);
     }
 
-    bool parseDecFile(const QString &path, QVector<ClassDef> &out, QStringList &errors,
-                      QSet<QString> &visited, int depth)
+    bool parseDecFile(const QString& path, QVector<ClassDef>& out, QStringList& errors,
+        QSet<QString>& visited, int depth)
     {
         const QString canon = QFileInfo(path).canonicalFilePath();
         if (canon.isEmpty())
@@ -512,7 +513,7 @@ namespace
         return true;
     }
 
-    int indexOfKey(const QList<PropertyDef> &l, const QString &k)
+    int indexOfKey(const QList<PropertyDef>& l, const QString& k)
     {
         for (int i = 0; i < l.size(); ++i)
             if (l[i].key.compare(k, Qt::CaseInsensitive) == 0)
@@ -522,31 +523,31 @@ namespace
 
 }
 
-EntityRegistry::EntityRegistry(QObject *parent) : QObject(parent)
+EntityRegistry::EntityRegistry(QObject* parent) : QObject(parent)
 {
     m_reloadTimer.setSingleShot(true);
     m_reloadTimer.setInterval(250);
     connect(&m_reloadTimer, &QTimer::timeout, this, [this]
-            {
+        {
         emit message(tr("Entity definitions changed on disk - reloading..."), 0);
         reloadAll(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_reloadTimer, qOverload<>(&QTimer::start));
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_reloadTimer, qOverload<>(&QTimer::start));
 }
 
-void EntityRegistry::insert(const ClassDef &def)
+void EntityRegistry::insert(const ClassDef& def)
 {
     m_classes[def.name.toLower()] = def;
     m_cache.clear();
 }
 
-void EntityRegistry::declare(const ClassDef &def)
+void EntityRegistry::declare(const ClassDef& def)
 {
     insert(def);
     emit changed();
 }
 
-void EntityRegistry::addSearchPath(const QString &dir)
+void EntityRegistry::addSearchPath(const QString& dir)
 {
     if (!QDir(dir).exists() || m_paths.contains(dir))
         return;
@@ -554,18 +555,18 @@ void EntityRegistry::addSearchPath(const QString &dir)
     m_watcher.addPath(dir);
 }
 
-bool EntityRegistry::setProjectPaths(const QStringList &dirs)
+bool EntityRegistry::setProjectPaths(const QStringList& dirs)
 {
-    auto existing = [](const QStringList &list)
+    auto existing = [](const QStringList& list)
     {
         QStringList out;
-        for (const QString &dir : list)
+        for (const QString& dir : list)
             if (QDir(dir).exists())
                 out << dir;
         return out;
     };
     const bool changed = existing(m_projectPaths) != existing(dirs);
-    for (const QString &dir : std::as_const(m_projectPaths))
+    for (const QString& dir : std::as_const(m_projectPaths))
         if (!m_paths.contains(dir))
             m_watcher.removePath(dir);
     m_projectPaths = dirs;
@@ -580,7 +581,7 @@ void EntityRegistry::reloadAll()
     QSet<QString> visited;
     int files = 0;
     QStringList dirs = m_paths;
-    for (const QString &dir : std::as_const(m_projectPaths))
+    for (const QString& dir : std::as_const(m_projectPaths))
     {
         if (dirs.contains(dir) || !QDir(dir).exists())
             continue;
@@ -588,14 +589,14 @@ void EntityRegistry::reloadAll()
         if (!m_watcher.directories().contains(dir))
             m_watcher.addPath(dir);
     }
-    for (const QString &dir : dirs)
+    for (const QString& dir : dirs)
     {
-        const auto list = QDir(dir).entryInfoList({"*.dec"}, QDir::Files, QDir::Name);
-        for (const QFileInfo &fi : list)
+        const auto list = QDir(dir).entryInfoList({ "*.dec" }, QDir::Files, QDir::Name);
+        for (const QFileInfo& fi : list)
         {
             QVector<ClassDef> defs;
             parseDecFile(fi.absoluteFilePath(), defs, errors, visited, 0);
-            for (const ClassDef &d : defs)
+            for (const ClassDef& d : defs)
                 insert(d);
             if (!m_watcher.files().contains(fi.absoluteFilePath()))
                 m_watcher.addPath(fi.absoluteFilePath());
@@ -611,34 +612,34 @@ void EntityRegistry::reloadAll()
     {
         emit message(tr("Loaded %1 entity classes from %2 file(s).").arg(m_classes.size()).arg(files), 0);
     }
-    for (const QString &e : errors)
+    for (const QString& e : errors)
         emit message("DEC: " + e, 1);
     emit changed();
 }
 
-bool EntityRegistry::loadFile(const QString &path, QStringList *errors)
+bool EntityRegistry::loadFile(const QString& path, QStringList* errors)
 {
     QStringList local;
     QSet<QString> visited;
     QVector<ClassDef> defs;
     const bool ok = parseDecFile(path, defs, local, visited, 0);
-    for (const ClassDef &d : defs)
+    for (const ClassDef& d : defs)
         insert(d);
     if (errors)
         *errors = local;
-    for (const QString &e : local)
+    for (const QString& e : local)
         emit message("DEC: " + e, 1);
     emit changed();
     return ok;
 }
 
-const ClassDef *EntityRegistry::find(const QString &name) const
+const ClassDef* EntityRegistry::find(const QString& name) const
 {
     auto it = m_classes.find(name.toLower());
     return it == m_classes.end() ? nullptr : &it->second;
 }
 
-void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString> &visiting) const
+void EntityRegistry::resolveInto(const ClassDef& c, ClassDef& out, QSet<QString>& visiting) const
 {
     const QString key = c.name.toLower();
     if (visiting.contains(key))
@@ -646,9 +647,9 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
     visiting.insert(key);
 
     ClassDef merged;
-    auto mergeIn = [&merged](const ClassDef &src)
+    auto mergeIn = [&merged](const ClassDef& src)
     {
-        for (const PropertyDef &p : src.props)
+        for (const PropertyDef& p : src.props)
         {
             const int i = indexOfKey(merged.props, p.key);
             if (i < 0)
@@ -656,13 +657,13 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
                 merged.props.push_back(p);
                 continue;
             }
-            PropertyDef &dst = merged.props[i];
+            PropertyDef& dst = merged.props[i];
             if (dst.type == PropType::Flags && p.type == PropType::Flags)
             { // flags accumulate
-                for (const FlagItem &f : p.flags)
+                for (const FlagItem& f : p.flags)
                 {
                     bool found = false;
-                    for (FlagItem &d : dst.flags)
+                    for (FlagItem& d : dst.flags)
                         if (d.bit == f.bit)
                         {
                             d = f;
@@ -672,7 +673,7 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
                         dst.flags.push_back(f);
                 }
                 int v = 0;
-                for (const FlagItem &f : dst.flags)
+                for (const FlagItem& f : dst.flags)
                     if (f.defaultOn)
                         v |= f.bit;
                 dst.defaultValue = QString::number(v);
@@ -680,19 +681,19 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
             else
                 dst = p;
         }
-        for (const IODef &io : src.inputs)
+        for (const IODef& io : src.inputs)
         {
             bool f = false;
-            for (const IODef &e : merged.inputs)
+            for (const IODef& e : merged.inputs)
                 if (e.name == io.name)
                     f = true;
             if (!f)
                 merged.inputs.push_back(io);
         }
-        for (const IODef &io : src.outputs)
+        for (const IODef& io : src.outputs)
         {
             bool f = false;
-            for (const IODef &e : merged.outputs)
+            for (const IODef& e : merged.outputs)
                 if (e.name == io.name)
                     f = true;
             if (!f)
@@ -719,7 +720,7 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
             merged.fileGroup = src.fileGroup;
     };
 
-    for (const QString &b : c.bases)
+    for (const QString& b : c.bases)
     {
         auto it = m_classes.find(b.toLower());
         if (it == m_classes.end())
@@ -738,7 +739,7 @@ void EntityRegistry::resolveInto(const ClassDef &c, ClassDef &out, QSet<QString>
     visiting.remove(key);
 }
 
-const ClassDef *EntityRegistry::resolved(const QString &name) const
+const ClassDef* EntityRegistry::resolved(const QString& name) const
 {
     const QString key = name.toLower();
     auto cached = m_cache.find(key);
@@ -755,10 +756,10 @@ const ClassDef *EntityRegistry::resolved(const QString &name) const
     return &(m_cache[key] = r);
 }
 
-QVector<const ClassDef *> EntityRegistry::classes(ClassKind kind) const
+QVector<const ClassDef*> EntityRegistry::classes(ClassKind kind) const
 {
-    QVector<const ClassDef *> v;
-    for (const auto &kvp : m_classes)
+    QVector<const ClassDef*> v;
+    for (const auto& kvp : m_classes)
         if (kvp.second.kind == kind)
             v.push_back(&kvp.second);
     return v;
@@ -769,36 +770,36 @@ void EntityRegistry::registerBuiltins()
     ClassDef t;
     t.kind = ClassKind::Base;
     t.name = "Targetname";
-    t.props.push_back({"targetname", "target_source", PropType::TargetSource, "Name", "", "", false, {}, {}});
+    t.props.push_back({ "targetname", "target_source", PropType::TargetSource, "Name", "", "", false, {}, {} });
     insert(t);
 
     ClassDef ps;
     ps.kind = ClassKind::Point;
     ps.name = "info_player_start";
-    ps.bases = {"Targetname"};
+    ps.bases = { "Targetname" };
     ps.description = "Player spawn point.";
     ps.hasColor = true;
     ps.color = QColor(0, 255, 0);
     ps.hasSize = true;
-    ps.mins = {-16, -16, 0};
-    ps.maxs = {16, 16, 72};
+    ps.mins = { -16, -16, 0 };
+    ps.maxs = { 16, 16, 72 };
     insert(ps);
 
     ClassDef l;
     l.kind = ClassKind::Point;
     l.name = "light_omni";
-    l.bases = {"Targetname"};
+    l.bases = { "Targetname" };
     l.description = "Omni-directional light.";
     l.hasColor = true;
     l.color = QColor(255, 220, 80);
-    l.props.push_back({"color", "color255", PropType::Color, "Color", "255 255 255", "", false, {}, {}});
-    l.props.push_back({"brightness", "float", PropType::Float, "Brightness", "1", "", false, {}, {}});
+    l.props.push_back({ "color", "color255", PropType::Color, "Color", "255 255 255", "", false, {}, {} });
+    l.props.push_back({ "brightness", "float", PropType::Float, "Brightness", "1", "", false, {}, {} });
     insert(l);
 
     ClassDef b;
     b.kind = ClassKind::Solid;
     b.name = "func_brush";
-    b.bases = {"Targetname"};
+    b.bases = { "Targetname" };
     b.description = "Generic solid entity.";
     b.hasColor = true;
     b.color = QColor(0, 120, 220);
@@ -807,22 +808,22 @@ void EntityRegistry::registerBuiltins()
     ClassDef tm;
     tm.kind = ClassKind::Solid;
     tm.name = "trigger_multiple";
-    tm.bases = {"Targetname"};
+    tm.bases = { "Targetname" };
     tm.description = "Trigger volume.";
     tm.hasColor = true;
     tm.color = QColor(255, 120, 0);
-    tm.outputs.push_back({"OnStartTouch", "void", ""});
-    tm.outputs.push_back({"OnEndTouch", "void", ""});
+    tm.outputs.push_back({ "OnStartTouch", "void", "" });
+    tm.outputs.push_back({ "OnEndTouch", "void", "" });
     insert(tm);
 }
 
-bool isBuiltinKey(const QString &key)
+bool isBuiltinKey(const QString& key)
 {
     const QString k = key.toLower();
     return k == "targetname" || k == "origin" || k == "angles" || k == "classname";
 }
 
-void applyClassDefaults(MapObject &o, const ClassDef &def)
+void applyClassDefaults(MapObject& o, const ClassDef& def)
 {
     o.classname = def.name;
     if (!o.solid)
@@ -830,7 +831,7 @@ void applyClassDefaults(MapObject &o, const ClassDef &def)
         o.mins = def.hasSize ? def.mins : QVector3D(-8, -8, -8);
         o.maxs = def.hasSize ? def.maxs : QVector3D(8, 8, 8);
     }
-    for (const PropertyDef &p : def.props)
+    for (const PropertyDef& p : def.props)
     {
         if (isBuiltinKey(p.key))
             continue;
@@ -839,7 +840,7 @@ void applyClassDefaults(MapObject &o, const ClassDef &def)
     }
 }
 
-QString EntityRegistry::toDec(const ClassDef &d)
+QString EntityRegistry::toDec(const ClassDef& d)
 {
     QString s;
     QTextStream o(&s);
@@ -855,7 +856,7 @@ QString EntityRegistry::toDec(const ClassDef &d)
         o << " size(" << d.mins.x() << " " << d.mins.y() << " " << d.mins.z() << ", "
           << d.maxs.x() << " " << d.maxs.y() << " " << d.maxs.z() << ")";
     o << " = " << d.name << " : \"" << d.description << "\"\n[\n";
-    for (const PropertyDef &p : d.props)
+    for (const PropertyDef& p : d.props)
     {
         o << "\t" << p.key << "(" << p.typeName << ") : \"" << p.label << "\" : ";
         const bool numeric = p.type == PropType::Integer || p.type == PropType::Float || p.type == PropType::Boolean;
@@ -867,30 +868,32 @@ QString EntityRegistry::toDec(const ClassDef &d)
             o << " : \"" << p.help << "\"";
         o << "\n";
     }
-    for (const IODef &i : d.inputs)
+    for (const IODef& i : d.inputs)
         o << "\tinput " << i.name << "(" << (i.type.isEmpty() ? "void" : i.type) << ") : \"" << i.help << "\"\n";
-    for (const IODef &i : d.outputs)
+    for (const IODef& i : d.outputs)
         o << "\toutput " << i.name << "(" << (i.type.isEmpty() ? "void" : i.type) << ") : \"" << i.help << "\"\n";
     o << "]\n";
     return s;
 }
 
-QStringList assetSuffixes(const QString &typeName)
+QStringList assetSuffixes(const QString& typeName)
 {
     const QString t = typeName.toLower();
     if (t == "studio" || t == "model" || t == "vmdl")
-        return {"kmodel"};
+        return { "kmodel" };
     if (t == "material" || t == "vmat")
-        return {"mat"};
+        return { "mat" };
     if (t == "sound")
-        return {"ksound"};
+        return { "snd" };
     if (t == "sprite" || t == "decal")
-        return {"png", "jpg", "jpeg", "bmp"};
+        return { "png", "jpg", "jpeg", "bmp" };
     if (t == "particlesystem")
-        return {"kfx"};
+        return { "kfx" };
     if (t == "animgraph")
-        return {"ag"};
+        return { "ag" };
     if (t == "animation")
-        return {"kanim"};
+        return { "kanim" };
+    if (t == "environment")
+        return { "kenv" };
     return {};
 }

@@ -12,16 +12,16 @@ namespace
 {
     struct EntityAsset
     {
-        const char *suffix;
-        const char *className;
-        const char *key;
+        const char* suffix;
+        const char* className;
+        const char* key;
     };
     // kmodel picks StaticMeshEntity or SkinnedModelEntity from the model itself
-    const EntityAsset kEntityAssets[] = {{"kmodel", "StaticMeshEntity", "Model"},
-                                         {"kfx", "ParticleSystemEntity", "System"},
-                                         {"ksound", "AudioSourceEntity", "Sound"}};
+    const EntityAsset kEntityAssets[] = { { "kmodel", "StaticMeshEntity", "Model" },
+        { "kfx", "ParticleSystemEntity", "System" },
+        { "snd", "AudioSourceEntity", "Sound" } };
 
-    void setKey(MapObject &o, const QString &key, const QString &value)
+    void setKey(MapObject& o, const QString& key, const QString& value)
     {
         for (auto it = o.kv.begin(); it != o.kv.end(); ++it)
         {
@@ -35,30 +35,30 @@ namespace
     }
 }
 
-bool AssetDrop::MaterialTarget::operator==(const MaterialTarget &o) const
+bool AssetDrop::MaterialTarget::operator==(const MaterialTarget& o) const
 {
     return type == o.type && object == o.object && face == o.face && slot == o.slot;
 }
 
-AssetDrop *AssetDrop::create(EditorContext *ctx, Viewport *vp, const QMimeData *mime)
+AssetDrop* AssetDrop::create(EditorContext* ctx, Viewport* vp, const QMimeData* mime)
 {
-    const QString material = draggedAssetPath(mime, ctx->materials()->root(), {"mat"});
+    const QString material = draggedAssetPath(mime, ctx->materials()->root(), { "mat" });
     if (!material.isEmpty())
         return new AssetDrop(ctx, vp, Kind::Material, material);
 
-    for (const EntityAsset &asset : kEntityAssets)
+    for (const EntityAsset& asset : kEntityAssets)
     {
-        const QString path = draggedAssetPath(mime, ctx->projectDir(), {QString::fromLatin1(asset.suffix)});
+        const QString path = draggedAssetPath(mime, ctx->projectDir(), { QString::fromLatin1(asset.suffix) });
         if (path.isEmpty())
             continue;
         QString className = QString::fromLatin1(asset.className);
         if (className == QLatin1String("StaticMeshEntity"))
-            if (const ModelAsset *model = ctx->models()->find(path); model && model->skinned)
+            if (const ModelAsset* model = ctx->models()->find(path); model && model->skinned)
                 className = QStringLiteral("SkinnedModelEntity");
-        const ClassDef *def = ctx->registry()->resolved(className);
+        const ClassDef* def = ctx->registry()->resolved(className);
         if (!def)
             return nullptr;
-        auto *drop = new AssetDrop(ctx, vp, Kind::Entity, path);
+        auto* drop = new AssetDrop(ctx, vp, Kind::Entity, path);
         applyClassDefaults(drop->m_entity, *def);
         setKey(drop->m_entity, QString::fromLatin1(asset.key), path);
         drop->m_entity.name = ctx->doc()->uniqueName(QFileInfo(path).completeBaseName());
@@ -67,7 +67,7 @@ AssetDrop *AssetDrop::create(EditorContext *ctx, Viewport *vp, const QMimeData *
     return nullptr;
 }
 
-AssetDrop::AssetDrop(EditorContext *ctx, Viewport *vp, Kind kind, const QString &path)
+AssetDrop::AssetDrop(EditorContext* ctx, Viewport* vp, Kind kind, const QString& path)
     : m_ctx(ctx), m_vp(vp), m_kind(kind), m_path(path)
 {
     if (kind == Kind::Material && !ctx->materials()->find(path))
@@ -80,25 +80,25 @@ AssetDrop::~AssetDrop()
         cancel();
 }
 
-const ModelAsset *AssetDrop::modelOf(const MapObject &o) const
+const ModelAsset* AssetDrop::modelOf(const MapObject& o) const
 {
     if (o.solid)
         return nullptr;
-    const ClassDef *def = o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname);
+    const ClassDef* def = o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname);
     return m_ctx->models()->find(objectValue(o, "Model", def ? def->model : QString()));
 }
 
-AssetDrop::MaterialTarget AssetDrop::materialTarget(const QPointF &pos, bool wholeObject) const
+AssetDrop::MaterialTarget AssetDrop::materialTarget(const QPointF& pos, bool wholeObject) const
 {
     MaterialTarget target;
     if (m_vp->isOrtho())
     {
         const ObjectId id = m_vp->pickObject(pos);
-        const MapObject *o = id ? m_ctx->doc()->find(id) : nullptr;
+        const MapObject* o = id ? m_ctx->doc()->find(id) : nullptr;
         if (o && o->solid)
-            target = {MaterialTarget::Solid, id, {}, -1};
+            target = { MaterialTarget::Solid, id, {}, -1 };
         else if (o && modelOf(*o))
-            target = {MaterialTarget::Model, id, {}, -1};
+            target = { MaterialTarget::Model, id, {}, -1 };
         return target;
     }
 
@@ -108,15 +108,15 @@ AssetDrop::MaterialTarget AssetDrop::materialTarget(const QPointF &pos, bool who
     if (MaterialOps::pickFace(m_ctx, m_vp, pos, face, &faceT))
     {
         best = faceT;
-        target = {wholeObject ? MaterialTarget::Solid : MaterialTarget::Face, face.object, wholeObject ? MaterialFaceRef{} : face, -1};
+        target = { wholeObject ? MaterialTarget::Solid : MaterialTarget::Face, face.object, wholeObject ? MaterialFaceRef{} : face, -1 };
     }
     const Ray ray = m_vp->camera().ray(pos);
-    for (const auto &entry : m_ctx->doc()->objects())
+    for (const auto& entry : m_ctx->doc()->objects())
     {
-        const MapObject &o = entry.second;
+        const MapObject& o = entry.second;
         if (o.solid || !m_ctx->doc()->isVisible(o))
             continue;
-        const ModelAsset *model = modelOf(o);
+        const ModelAsset* model = modelOf(o);
         if (!model)
             continue;
         float t = 0.f;
@@ -124,14 +124,14 @@ AssetDrop::MaterialTarget AssetDrop::materialTarget(const QPointF &pos, bool who
         if (section < 0 || t >= best)
             continue;
         best = t;
-        target = wholeObject ? MaterialTarget{MaterialTarget::Model, o.id, {}, -1}
-                             : MaterialTarget{MaterialTarget::ModelPart, o.id, {}, model->sections[section].slot};
+        target = wholeObject ? MaterialTarget{ MaterialTarget::Model, o.id, {}, -1 }
+                             : MaterialTarget{ MaterialTarget::ModelPart, o.id, {}, model->sections[section].slot };
     }
     return target;
 }
 
 // Same precedence as the engine: Material.<slot> beats the slot's own material, which beats Material.
-MapObject AssetDrop::withMaterial(const MapObject &original, const MaterialTarget &target) const
+MapObject AssetDrop::withMaterial(const MapObject& original, const MaterialTarget& target) const
 {
     MapObject o = original;
     switch (target.type)
@@ -144,13 +144,13 @@ MapObject AssetDrop::withMaterial(const MapObject &original, const MaterialTarge
         break;
     case MaterialTarget::Solid:
         o.ensureBrushes();
-        for (Brush &b : o.brushes)
+        for (Brush& b : o.brushes)
             b.setMaterial(m_path);
         break;
     case MaterialTarget::ModelPart:
     case MaterialTarget::Model:
     {
-        const ModelAsset *model = modelOf(o);
+        const ModelAsset* model = modelOf(o);
         const bool whole = target.type == MaterialTarget::Model;
         if (whole || target.slot < 0)
             setKey(o, "Material", m_path);
@@ -166,7 +166,7 @@ MapObject AssetDrop::withMaterial(const MapObject &original, const MaterialTarge
     return o;
 }
 
-void AssetDrop::previewMaterial(const MaterialTarget &target)
+void AssetDrop::previewMaterial(const MaterialTarget& target)
 {
     if (target == m_target)
         return;
@@ -177,7 +177,7 @@ void AssetDrop::previewMaterial(const MaterialTarget &target)
     if (target.type != MaterialTarget::None)
     {
         if (!m_originals.contains(target.object))
-            if (const MapObject *o = m_ctx->doc()->find(target.object))
+            if (const MapObject* o = m_ctx->doc()->find(target.object))
                 m_originals.insert(target.object, *o);
         if (m_originals.contains(target.object))
             changed.push_back(withMaterial(m_originals[target.object], target));
@@ -187,11 +187,11 @@ void AssetDrop::previewMaterial(const MaterialTarget &target)
         m_ctx->doc()->previewReplace(changed);
 }
 
-bool AssetDrop::placementPoint(const QPointF &pos, QVector3D &out) const
+bool AssetDrop::placementPoint(const QPointF& pos, QVector3D& out) const
 {
     if (m_vp->isOrtho())
     {
-        const Camera &cam = m_vp->camera();
+        const Camera& cam = m_vp->camera();
         if (!m_vp->planePoint(pos, cam.axisD(), 0.f, out))
             return false;
         const QVector3D snapped = m_ctx->snap(out);
@@ -202,16 +202,16 @@ bool AssetDrop::placementPoint(const QPointF &pos, QVector3D &out) const
     // Surfaces of brushes and models, not other point entities or the preview itself.
     const Ray ray = m_vp->camera().ray(pos);
     float best = 1e30f;
-    for (const auto &entry : m_ctx->doc()->objects())
+    for (const auto& entry : m_ctx->doc()->objects())
     {
-        const MapObject &o = entry.second;
+        const MapObject& o = entry.second;
         if (o.id == m_preview || !m_ctx->doc()->isVisible(o))
             continue;
         float t = 0.f;
         bool hit = false;
         if (o.solid)
             hit = o.intersectRay(ray, &t);
-        else if (const ModelAsset *model = modelOf(o))
+        else if (const ModelAsset* model = modelOf(o))
             hit = ModelCache::pickSection(*model, ModelCache::placement(o), ray, &t) >= 0;
         if (hit && t > 0.f && t < best)
             best = t;
@@ -223,7 +223,7 @@ bool AssetDrop::placementPoint(const QPointF &pos, QVector3D &out) const
     return true;
 }
 
-void AssetDrop::placeEntity(const QPointF &pos)
+void AssetDrop::placeEntity(const QPointF& pos)
 {
     QVector3D point;
     if (!placementPoint(pos, point))
@@ -233,7 +233,7 @@ void AssetDrop::placeEntity(const QPointF &pos)
     // 3D: stand the model on the surface
     if (!m_vp->isOrtho())
     {
-        if (const ModelAsset *model = modelOf(o))
+        if (const ModelAsset* model = modelOf(o))
         {
             MapObject atZero = o;
             atZero.origin = {};
@@ -248,12 +248,12 @@ void AssetDrop::placeEntity(const QPointF &pos)
         return;
     }
     o.id = m_preview;
-    if (const MapObject *current = m_ctx->doc()->find(m_preview))
+    if (const MapObject* current = m_ctx->doc()->find(m_preview))
         o.guid = current->guid;
-    m_ctx->doc()->previewReplace({o});
+    m_ctx->doc()->previewReplace({ o });
 }
 
-void AssetDrop::move(const QPointF &pos, bool wholeObject)
+void AssetDrop::move(const QPointF& pos, bool wholeObject)
 {
     if (m_kind == Kind::Material)
         previewMaterial(materialTarget(pos, wholeObject));
@@ -278,11 +278,11 @@ void AssetDrop::cancel()
     }
 }
 
-void AssetDrop::commit(const QPointF &pos, bool wholeObject)
+void AssetDrop::commit(const QPointF& pos, bool wholeObject)
 {
     move(pos, wholeObject);
     m_done = true;
-    MapDocument *doc = m_ctx->doc();
+    MapDocument* doc = m_ctx->doc();
     if (m_kind == Kind::Material)
     {
         m_ctx->setCurrentMaterial(m_path);
@@ -290,7 +290,7 @@ void AssetDrop::commit(const QPointF &pos, bool wholeObject)
             doc->commitFromPreview(m_originals.values().toVector(), QObject::tr("Apply Material"));
         return;
     }
-    const MapObject *placed = m_preview ? doc->find(m_preview) : nullptr;
+    const MapObject* placed = m_preview ? doc->find(m_preview) : nullptr;
     if (!placed)
         return;
     MapObject o = *placed;
@@ -300,5 +300,5 @@ void AssetDrop::commit(const QPointF &pos, bool wholeObject)
     o.guid = {};
     const ObjectId id = doc->addObject(o, QObject::tr("Place %1").arg(QFileInfo(m_path).fileName()));
     if (id)
-        doc->setSelection({id});
+        doc->setSelection({ id });
 }

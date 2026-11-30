@@ -16,7 +16,7 @@
 @PointClass base(Targetname, Kill) color(255 150 0) size(-6 -6 -6, 6 6 6)
 	= AudioSourceEntity : "Plays a sound."
 [
-	Sound(sound) : "Sound" : : "Sound asset (.ksound)"
+	Sound(sound) : "Sound" : : "Sound asset (.snd)"
 	Volume(float) : "Volume" : 1
 	Pitch(float) : "Pitch" : 1
 	Attenuation(float) : "Attenuation" : 1
@@ -177,8 +177,11 @@
 ]
 
 @PointClass base(Targetname, Angles) color(120 180 255) size(-10 -10 -10, 10 10 10)
-	= SkyboxEntity : "Procedural gradient sky. Angles set the sun direction."
+	= SkyboxEntity : "Gradient sky, or an HDR environment (.kenv). Angles set the sun direction."
 [
+	Environment(environment) : "Environment" : : "HDR sky (.kenv, imported from .hdr). Replaces the gradient and lights the scene."
+	EnvironmentRotation(float) : "Environment Rotation" : 0 : "Degrees about the vertical axis."
+	SkyIntensity(float) : "Sky Intensity" : 1 : "Brightness of the environment as seen in the background."
 	TopColor(vector) : "Top Color" : "0.09 0.16 0.29"
 	HorizonColor(vector) : "Horizon Color" : "0.52 0.62 0.78"
 	BottomColor(vector) : "Bottom Color" : "0.03 0.03 0.05"

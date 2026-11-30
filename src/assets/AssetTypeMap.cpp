@@ -17,6 +17,7 @@ const QMap<QString, QString> kAssetEditors = {
     { "bmp", "@system" },
     { "tif", "@system" },
     { "tiff", "@system" },
+    { "hdr", "@system" },
     { "wav", "@system" },
     { "mp3", "@system" },
     { "ogg", "@system" },
@@ -40,5 +41,6 @@ const QString kImporterProgram = "model-importer";
 const QList<ImportRule> kImportRules = {
     { "Models and animations", { "fbx", "gltf", "glb", "obj" }, "kmodel", "meshes" },
     { "Textures", { "png", "jpg", "jpeg", "bmp", "tif", "tiff" }, "ktex", "textures" },
-    { "Sounds", { "wav", "mp3", "ogg" }, "ksound", "sounds" },
+    { "HDR environments", { "hdr" }, "kenv", "textures/environments" },
+    { "Sounds", { "wav", "mp3", "ogg" }, "snd", "sounds" },
 };
