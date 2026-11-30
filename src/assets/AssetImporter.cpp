@@ -14,30 +14,30 @@
 
 namespace
 {
-    const ImportRule *ruleFor(const QString &path)
+    const ImportRule* ruleFor(const QString& path)
     {
         const QString suffix = QFileInfo(path).suffix().toLower();
-        for (const ImportRule &rule : kImportRules)
+        for (const ImportRule& rule : kImportRules)
             if (rule.sources.contains(suffix))
                 return &rule;
         return nullptr;
     }
 
-    QString patterns(const QStringList &suffixes)
+    QString patterns(const QStringList& suffixes)
     {
         QStringList out;
-        for (const QString &s : suffixes)
+        for (const QString& s : suffixes)
             out << "*." + s;
         return out.join(' ');
     }
 }
 
-AssetImporter::AssetImporter(EditorContext *ctx, QWidget *dialogParent)
+AssetImporter::AssetImporter(EditorContext* ctx, QWidget* dialogParent)
     : QObject(dialogParent), m_ctx(ctx), m_parent(dialogParent)
 {
 }
 
-bool AssetImporter::canImport(const QString &path)
+bool AssetImporter::canImport(const QString& path)
 {
     return ruleFor(path) != nullptr;
 }
@@ -46,7 +46,7 @@ QString AssetImporter::dialogFilter()
 {
     QStringList all;
     QStringList filters;
-    for (const ImportRule &rule : kImportRules)
+    for (const ImportRule& rule : kImportRules)
     {
         all << rule.sources;
         filters << QString("%1 (%2)").arg(rule.label, patterns(rule.sources));
@@ -55,18 +55,18 @@ QString AssetImporter::dialogFilter()
     return filters.join(";;");
 }
 
-void AssetImporter::importDialog(const QString &destFolder)
+void AssetImporter::importDialog(const QString& destFolder)
 {
     QSettings settings;
     const QStringList files = QFileDialog::getOpenFileNames(m_parent, tr("Import Assets"),
-                                                            settings.value("import/lastDir").toString(), dialogFilter());
+        settings.value("import/lastDir").toString(), dialogFilter());
     if (files.isEmpty())
         return;
     settings.setValue("import/lastDir", QFileInfo(files.first()).absolutePath());
     import(files, destFolder);
 }
 
-void AssetImporter::import(const QStringList &files, const QString &destFolder)
+void AssetImporter::import(const QStringList& files, const QString& destFolder)
 {
     const QString content = m_ctx->projectDir();
     if (content.isEmpty())
@@ -76,9 +76,9 @@ void AssetImporter::import(const QStringList &files, const QString &destFolder)
     }
 
     QStringList models;
-    for (const QString &file : files)
+    for (const QString& file : files)
     {
-        const ImportRule *rule = ruleFor(file);
+        const ImportRule* rule = ruleFor(file);
         if (rule && rule->output == "kmodel")
             models << file;
     }
@@ -89,9 +89,9 @@ void AssetImporter::import(const QStringList &files, const QString &destFolder)
 
     QList<Job> jobs;
     QStringList existing;
-    for (const QString &file : files)
+    for (const QString& file : files)
     {
-        const ImportRule *rule = ruleFor(file);
+        const ImportRule* rule = ruleFor(file);
         if (!rule)
         {
             m_ctx->log(tr("Can't import %1: unsupported file type.").arg(QFileInfo(file).fileName()), LogLevel::Warning);
@@ -113,6 +113,9 @@ void AssetImporter::import(const QStringList &files, const QString &destFolder)
                 job.flags << QString("--lods=%1").arg(modelChoice.lodCount);
             if (animationsOnly && !modelChoice.targetModel.isEmpty())
                 job.output = QFileInfo(modelChoice.targetModel).absoluteFilePath();
+            job.clipDir = folder;
+            if (modelChoice.animations)
+                job.flags << "--anim-dir=" + QDir::toNativeSeparators(folder);
         }
         else if (rule->output == "ktex")
         {
@@ -131,14 +134,14 @@ void AssetImporter::import(const QStringList &files, const QString &destFolder)
     if (!existing.isEmpty())
     {
         const auto answer = QMessageBox::question(m_parent, tr("Overwrite assets"),
-                                                  tr("These assets already exist:\n\n%1\n\nOverwrite them? \"No\" skips them.").arg(existing.join('\n')),
-                                                  QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+            tr("These assets already exist:\n\n%1\n\nOverwrite them? \"No\" skips them.").arg(existing.join('\n')),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
         if (answer == QMessageBox::Cancel)
             return;
         if (answer == QMessageBox::No)
-            jobs.erase(std::remove_if(jobs.begin(), jobs.end(), [](const Job &j)
-                                      { return j.writesFile && QFileInfo::exists(j.output); }),
-                       jobs.end());
+            jobs.erase(std::remove_if(jobs.begin(), jobs.end(), [](const Job& j)
+                           { return j.writesFile && QFileInfo::exists(j.output); }),
+                jobs.end());
     }
 
     m_queue << jobs;
@@ -167,7 +170,7 @@ void AssetImporter::startNext()
         {
             m_ctx->log(tr("Import cancelled: %1 was not found. Build the engine's \"%1\" target, or set it in kToolSearchDirs.")
                            .arg(kImporterProgram),
-                       LogLevel::Error);
+                LogLevel::Error);
             m_queue.clear();
             return;
         }
@@ -179,23 +182,21 @@ void AssetImporter::startNext()
 
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
-    // FBX import runs FBX2glTF, which the importer looks for next to itself.
     m_process->setWorkingDirectory(QFileInfo(m_program).absolutePath());
     connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status)
-            { finishJob(code, status == QProcess::CrashExit); });
+        { finishJob(code, status == QProcess::CrashExit); });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error)
-            {
+        {
         if (error == QProcess::FailedToStart)
             finishJob(-1, true); });
-    m_process->start(m_program, QStringList(m_current.flags) << QDir::toNativeSeparators(m_current.input)
-                                                               << QDir::toNativeSeparators(m_current.output));
+    m_process->start(m_program, QStringList(m_current.flags) << QDir::toNativeSeparators(m_current.input) << QDir::toNativeSeparators(m_current.output));
 }
 
 void AssetImporter::finishJob(int exitCode, bool crashed)
 {
     if (!m_process)
         return;
-    QProcess *process = m_process;
+    QProcess* process = m_process;
     m_process = nullptr;
     const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
     const QString startError = process->error() == QProcess::FailedToStart ? process->errorString() : QString();
@@ -217,16 +218,15 @@ void AssetImporter::finishJob(int exitCode, bool crashed)
         if (m_current.output.endsWith(".ktex", Qt::CaseInsensitive))
             m_texturesChanged = true;
 
-        // The importer prints warnings (e.g. tracks it couldn't retarget) even on success.
-        for (const QString &line : output.split('\n'))
+        for (const QString& line : output.split('\n'))
             if (line.startsWith("Warning:"))
                 m_ctx->log(line.trimmed(), LogLevel::Warning);
 
         const QFileInfo model(m_current.output);
         if (m_current.writesClips)
         {
-            const QFileInfoList clips = model.dir().entryInfoList({model.completeBaseName() + "_*.kanim"}, QDir::Files);
-            for (const QFileInfo &clip : clips)
+            const QFileInfoList clips = QDir(m_current.clipDir).entryInfoList({ model.completeBaseName() + "_*.kanim" }, QDir::Files);
+            for (const QFileInfo& clip : clips)
                 if (clip.lastModified() >= m_started.addSecs(-2))
                 {
                     m_outputs << clip.absoluteFilePath();

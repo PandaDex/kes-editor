@@ -19,8 +19,6 @@ struct CompileVertex
     QVector2D uv;
 };
 
-// Render geometry for one material of one owner. entity == -1 for world geometry (world
-// space), otherwise the index of the owning entity (positions relative to its origin).
 struct CompileMesh
 {
     qint32 entity = -1;
@@ -29,7 +27,6 @@ struct CompileMesh
     QVector<quint32> indices;
 };
 
-// Convex collision hull for one brush, same ownership/space rules as CompileMesh.
 struct CompileBrush
 {
     qint32 entity = -1;
@@ -48,10 +45,10 @@ struct CompileSettings
 struct CompileContext
 {
     CompileSettings settings;
-    const EntityRegistry *registry = nullptr;
-    const MaterialLibrary *materials = nullptr;
+    const EntityRegistry* registry = nullptr;
+    const MaterialLibrary* materials = nullptr;
     QVector<MapObject> map;
-    QStringList materialNames;                    // "" = engine default material
+    QStringList materialNames;
     QVector<CompileMesh> meshes;
     QVector<CompileBrush> brushes;
     QStringList log;
@@ -63,7 +60,7 @@ class ICompileStage
 public:
     virtual ~ICompileStage() = default;
     virtual QString name() const = 0;
-    virtual bool run(CompileContext &ctx) = 0;
+    virtual bool run(CompileContext& ctx) = 0;
 };
 
 class IMapCompiler
@@ -71,8 +68,8 @@ class IMapCompiler
 public:
     virtual ~IMapCompiler() = default;
     virtual void addStage(std::unique_ptr<ICompileStage> stage) = 0;
-    virtual bool compile(CompileContext &ctx) = 0;
+    virtual bool compile(CompileContext& ctx) = 0;
 };
 
 std::unique_ptr<IMapCompiler> createMapCompiler();
-bool validateMap(CompileContext &ctx);
+bool validateMap(CompileContext& ctx);

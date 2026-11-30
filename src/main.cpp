@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "ui/KesStyle.h"
+#include "ui/SplashScreen.h"
 #include "compile/MapCompiler.h"
 #include "core/EditorContext.h"
 #include <QApplication>
@@ -8,37 +9,11 @@
 #include <QTextStream>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSurfaceFormat>
-
-// The editor was called Forge; carry its settings (project, recent files, layouts) and its user
-// data folder (user.dec entities, autosaves) over once. The old copies are left in place.
-static void migrateSettings()
-{
-    QSettings current;
-    if (current.allKeys().isEmpty())
-    {
-        const QSettings old(QStringLiteral("kes"), QStringLiteral("Forge"));
-        for (const QString& key : old.allKeys())
-            current.setValue(key, old.value(key));
-    }
-
-    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    const QString oldDir = QFileInfo(dataDir).absolutePath() + QStringLiteral("/Forge");
-    if (QFileInfo::exists(dataDir) || !QFileInfo(oldDir).isDir())
-        return;
-    QDirIterator it(oldDir, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-    while (it.hasNext())
-    {
-        const QString source = it.next();
-        const QString target = dataDir + QLatin1Char('/') + QDir(oldDir).relativeFilePath(source);
-        QDir().mkpath(QFileInfo(target).absolutePath());
-        QFile::copy(source, target);
-    }
-    QDir().mkpath(dataDir);
-}
 
 int main(int argc, char** argv)
 {
@@ -47,11 +22,9 @@ int main(int argc, char** argv)
         QCoreApplication app(argc, argv);
         QCoreApplication::setApplicationName("KES Editor");
         QCoreApplication::setOrganizationName("kes");
-        migrateSettings();
 
         EditorContext context;
         QString error;
-        // The project nearest to the map wins over the last project opened in the UI.
         const QString mapPath = QString::fromLocal8Bit(argv[2]);
         const QString projectPath = KesProject::findUpwards(QFileInfo(mapPath).absolutePath());
         if (!projectPath.isEmpty() && !context.loadProject(projectPath, &error, false))
@@ -75,8 +48,6 @@ int main(int argc, char** argv)
         return success ? 0 : 1;
     }
 
-    // One format for every GL widget: the shader graph preview runs Slang's GLSL 4.50 output, and
-    // shared contexts keep GL widgets working when their dock is floated or their tab moves.
     QSurfaceFormat fmt;
     fmt.setVersion(4, 5);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
@@ -90,11 +61,27 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName("KES Editor");
     QApplication::setOrganizationName("kes");
-    migrateSettings();
     kes::style::apply(app);
 
+    auto* splash = new SplashScreen;
+    splash->show();
+    SplashScreen::status(QObject::tr("Starting"));
+
     MainWindow w;
+    w.openStartupFiles(argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString());
+
+    SplashScreen::status(QObject::tr("Preparing viewports"));
+    w.setWindowOpacity(0.0);
     w.show();
-    if (argc > 1) w.openFile(QString::fromLocal8Bit(argv[1]));
+    QElapsedTimer warmup;
+    warmup.start();
+    while (warmup.elapsed() < 150)
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 16);
+    w.setWindowOpacity(1.0);
+    w.raise();
+    w.activateWindow();
+    delete splash;
+
+    w.promptForProjectIfNeeded();
     return app.exec();
 }

@@ -103,7 +103,7 @@ set_target_properties(forge PROPERTIES OUTPUT_NAME "kes-editor")
 qt_add_resources(forge "forge_brand"
     PREFIX "/brand"
     BASE resource/brand
-    FILES resource/brand/icon-light.png resource/brand/logo-light.png
+    FILES resource/brand/icon-light.png resource/brand/logo-light.png resource/brand/splash.png
 )
 
 # Available as :/preview/kes_common.slang

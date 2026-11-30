@@ -1,9 +1,11 @@
 #pragma once
 #include "framework/EditorModule.h"
 #include <QMainWindow>
+#include <QPointer>
 
 class AssetBrowser;
 class AssetImporter;
+class BuildMenu;
 class EditorContext;
 class EditorTab;
 class MapEditorTab;
@@ -11,6 +13,7 @@ class ProblemsPanel;
 class QDockWidget;
 class QMenu;
 class QTabWidget;
+class QTimer;
 
 // Forge's main window: a tab per open document (the map is always the first tab), the menus of
 // the current tab, and the docks every editor shares (Asset Browser, Console, Problems).
@@ -21,6 +24,11 @@ public:
     MainWindow();
     ~MainWindow() override;
 
+    // Startup work main() runs behind the splash: the file from the command line, then the
+    // project's startup map.
+    void openStartupFiles(const QString& file);
+    // The welcome dialog, when no project was open last time.
+    void promptForProjectIfNeeded();
     // Opens the file in the editor module that handles its extension.
     bool openFile(const QString& path);
     // Opens a read-only preview tab (EditorModule::previewExtensions).
@@ -30,11 +38,15 @@ protected:
     void closeEvent(QCloseEvent*) override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
+    bool event(QEvent*) override;
+    bool eventFilter(QObject* watched, QEvent* e) override;
 
 private:
     void createFileMenu();
     void createAssetsMenu();
+    void createToolsMenu();
     void createWindowMenu();
+    void placeBuildButton();
     void createDocks();
     void rebuildMenuBar();
     void syncFloatingDocks();
@@ -74,6 +86,13 @@ private:
     QMenu* m_fileMenu = nullptr;
     QMenu* m_recentMenu = nullptr;
     QMenu* m_assetsMenu = nullptr;
+    QMenu* m_toolsMenu = nullptr;
+    QPointer<QMenu> m_mergedToolsMenu;
+    QList<QAction*> m_toolActions;
+    QAction* m_toolsSeparator = nullptr;
+    BuildMenu* m_build = nullptr;
+    QWidget* m_buildButton = nullptr;
+    QTimer* m_placeBuildButton = nullptr;
     QMenu* m_windowMenu = nullptr;
     QMenu* m_helpMenu = nullptr;
     QAction* m_saveAct = nullptr;

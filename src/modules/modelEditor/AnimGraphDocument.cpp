@@ -86,8 +86,6 @@ namespace kme
 
     } // namespace
 
-    // ---------------------------------------------------------------------------------------------
-
     StateMachineModel::StateMachineModel(AnimGraphDocument* doc, GraphModel* owner, int nodeId)
         : QObject(doc)
         , m_doc(doc)
@@ -257,8 +255,6 @@ namespace kme
             return;
         }
     }
-
-    // ---------------------------------------------------------------------------------------------
 
     AnimGraphDocument::AnimGraphDocument(QObject* parent)
         : QObject(parent)
@@ -463,9 +459,6 @@ namespace kme
         m_undo.clear();
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // Snapshots (undo) use the graphs' own JSON with each machine nested under the graph that holds it.
-
     QJsonObject AnimGraphDocument::snapshot() const
     {
         return QJsonObject{ { "root", graphSnapshot(m_root) } };
@@ -598,9 +591,6 @@ namespace kme
         }
         emit m->changed();
     }
-
-    // ---------------------------------------------------------------------------------------------
-    // .ag files: nodes of every graph in one list, a state's nodes tagged with its id.
 
     AnimBlendTreeData AnimGraphDocument::toBlendTree(AnimGraphIds* ids) const
     {

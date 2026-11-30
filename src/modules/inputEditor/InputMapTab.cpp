@@ -206,7 +206,7 @@ namespace imap
         {
             const auto r = QMessageBox::warning(this, tr("Problems found"),
                 tr("This map has %n error(s). Parts of it may not work in the engine.\n\nSave anyway?", nullptr, errors),
-                QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel);
+                QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Save);
             if (r != QMessageBox::Save) return false;
         }
 

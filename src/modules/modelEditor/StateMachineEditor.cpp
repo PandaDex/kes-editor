@@ -79,8 +79,6 @@ namespace kme
 
     } // namespace
 
-    // ---------------------------------------------------------------------------------------------
-
     StateItem::StateItem(StateMachineScene* scene, int stateId)
         : m_scene(scene)
         , m_id(stateId)
@@ -95,8 +93,8 @@ namespace kme
         m_name = name;
         m_entry = entry;
         setToolTip(m_id == StateMachineModel::AnyState ? QStringLiteral("Transitions from here can fire in any state")
-                   : entry                              ? QStringLiteral("Entry state")
-                                                        : QString());
+                : entry                                ? QStringLiteral("Entry state")
+                                                       : QString());
         update();
     }
 
@@ -201,8 +199,6 @@ namespace kme
         if (pos() != m_pressPos) m_scene->commitMoves();
     }
 
-    // ---------------------------------------------------------------------------------------------
-
     TransitionItem::TransitionItem(int transitionId, StateItem* from, StateItem* to, bool offset)
         : m_id(transitionId)
         , m_from(from)
@@ -268,8 +264,6 @@ namespace kme
         head.closeSubpath();
         p->fillPath(head, c);
     }
-
-    // ---------------------------------------------------------------------------------------------
 
     StateMachineScene::StateMachineScene(StateMachineModel* machine, QObject* parent)
         : QGraphicsScene(parent)
@@ -529,8 +523,6 @@ namespace kme
         QGraphicsScene::keyPressEvent(e);
     }
 
-    // ---------------------------------------------------------------------------------------------
-
     StateMachineInspector::StateMachineInspector(StateMachineScene* scene, QWidget* parent)
         : QWidget(parent)
         , m_scene(scene)
@@ -778,8 +770,6 @@ namespace kme
         connect(down, &QPushButton::clicked, this, [move]
             { move(1); });
     }
-
-    // ---------------------------------------------------------------------------------------------
 
     StateMachineEditor::StateMachineEditor(StateMachineModel* machine, QWidget* widgetParent)
         : QObject(widgetParent)

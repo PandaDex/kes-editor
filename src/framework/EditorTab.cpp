@@ -25,7 +25,7 @@ bool EditorTab::canClose()
 {
     if (!isModified()) return true;
     const auto answer = QMessageBox::warning(this, tr("Unsaved Changes"), tr("Save changes to %1?").arg(displayName()),
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (answer == QMessageBox::Save) return save();
     return answer == QMessageBox::Discard;
 }

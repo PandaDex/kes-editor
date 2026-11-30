@@ -481,14 +481,15 @@ namespace sne
         {
             const auto r = QMessageBox::question(this, "Shader has errors",
                 "The preview could not compile this shader, so the engine build will fail on it too.\n"
-                "Export anyway?");
+                "Export anyway?", QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
             if (r != QMessageBox::Yes) return;
         }
         const QStringList handWritten = handWrittenFiles(files);
         if (!handWritten.isEmpty())
         {
             const auto r = QMessageBox::question(this, "Overwrite files",
-                QString("These files weren't written by this tool:\n\n%1\n\nOverwrite them?").arg(handWritten.join('\n')));
+                QString("These files weren't written by this tool:\n\n%1\n\nOverwrite them?").arg(handWritten.join('\n')),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
             if (r != QMessageBox::Yes) return;
         }
 

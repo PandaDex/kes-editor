@@ -23,6 +23,8 @@
 	Loop(boolean) : "Loop" : 0 : "Looping sounds start with the map."
 	AutoPlay(boolean) : "Auto Play" : 0 : "Start with the map."
 	Spatial(boolean) : "3D" : 1
+	Occlusion(boolean) : "Occlusion" : 1 : "Muffled by geometry between the sound and the listener."
+	Reflections(boolean) : "Reflections" : 1 : "Echoes and reverb from the surrounding geometry."
 	Bus(choices) : "Bus" : "Effects" : "Mixer bus the sound plays on." =
 	[
 		"Effects" : "Effects"
@@ -45,6 +47,31 @@
 
 	input Activate(void) : "Make this the active camera."
 	input Deactivate(void) : "Stop being the active camera."
+]
+
+@PointClass base(Targetname, Angles) color(230 200 120) size(-8 -8 -8, 8 8 8)
+	= DecalEntity : "Projects a material onto the surfaces inside its box, along the entity's direction like a spot light. The base texture's alpha masks it."
+[
+	Material(material) : "Material" : : "Material asset (.mat): base color + alpha, normal and metallicRoughness textures"
+	Size(vector) : "Size (m)" : "1 1 0.5" : "Width, height and projection depth."
+	Color(vector) : "Tint (0-1)" : "1 1 1"
+	Opacity(float) : "Opacity" : 1
+	NormalStrength(float) : "Normal Strength" : 1
+	AngleFadeStart(float) : "Angle Fade Start" : 60 : "Degrees between the surface and the projection where fading starts."
+	AngleFadeEnd(float) : "Angle Fade End" : 80
+	DepthFade(float) : "Depth Fade" : 0.25 : "Share of the depth faded at the front and back of the box."
+	FadeDistance(float) : "Fade Distance (m)" : 0 : "Camera distance where it has faded out, 0 = never."
+	SortOrder(integer) : "Sort Order" : 0 : "Higher draws over lower."
+	AffectBaseColor(boolean) : "Affect Base Color" : 1
+	AffectNormal(boolean) : "Affect Normal" : 1
+	AffectSurface(boolean) : "Affect Roughness/Metallic" : 1
+	AffectEmissive(boolean) : "Affect Emissive" : 1
+	Active(boolean) : "Active" : 1
+
+	input Enable(void) : "Show the decal."
+	input Disable(void) : "Hide the decal."
+	input Toggle(void) : "Show or hide the decal."
+	input SetOpacity(float) : "Set the opacity (0-1)."
 ]
 
 @PointClass base(Targetname, Angles, Kill) color(255 220 80) size(-6 -6 -6, 6 6 6)
@@ -119,6 +146,12 @@
 		"Box" : "Box"
 		"Sphere" : "Sphere"
 	]
+	ReceiveDecals(choices) : "Receive Decals" : "" : "Default: models without bones receive decals, animated ones don't." =
+	[
+		"" : "Default"
+		"1" : "Yes"
+		"0" : "No"
+	]
 ]
 
 @PointClass base(Targetname, Angles, RigidBody, Occlusion) color(220 100 255) size(-16 -16 -16, 16 16 16)
@@ -134,6 +167,12 @@
 		"" : "None"
 		"Box" : "Box"
 		"Sphere" : "Sphere"
+	]
+	ReceiveDecals(choices) : "Receive Decals" : "" : "Default: models without bones receive decals, animated ones don't." =
+	[
+		"" : "Default"
+		"1" : "Yes"
+		"0" : "No"
 	]
 ]
 

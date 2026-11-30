@@ -1,4 +1,5 @@
 #include "assets/AssetTemplates.h"
+#include "modules/modelEditor/AnimGraphDocument.h"
 #include "modules/particles/ParticleDocument.h"
 #include "core/EditorContext.h"
 #include "core/MapDocument.h"
@@ -221,6 +222,7 @@ const QList<AssetTemplate> &assetTemplates()
         {"UI Stylesheet", "rcss", "ui", kUiStyle, false},
         {"Map", "fmap", "maps", {}, false},
         {"Particle System", "kfx", "particles", {}, true},
+        {"Animation Graph", "ag", "meshes", {}, true},
     };
     return templates;
 }
@@ -266,6 +268,14 @@ QString createAsset(EditorContext *ctx, QWidget *parent, const AssetTemplate &tm
             kpe::ParticleDocument particles;
             particles.reset(kpe::makeDefaultSystem());
             written = particles.saveAs(path, &error);
+        }
+        else if (tmpl.suffix == "ag")
+        {
+            kme::AnimGraphDocument graph;
+            graph.newDocument();
+            std::string saveError;
+            written = SaveAnimBlendTreeFile(path.toUtf8().constData(), graph.toBlendTree(), &saveError);
+            error = QString::fromStdString(saveError);
         }
         else
         {

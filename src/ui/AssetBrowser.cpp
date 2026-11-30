@@ -317,7 +317,7 @@ AssetBrowser::AssetBrowser(EditorContext *ctx, AssetImporter *importer, QWidget 
     importButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     importButton->setToolTip(tr("Import models, animations, textures and sounds into the project"));
     connect(importButton, &QToolButton::clicked, this, [this]
-            { m_importer->importDialog(targetFolder()); });
+            { m_importer->importDialog(importFolder()); });
 
     m_back = new QToolButton(this);
     m_back->setObjectName("BackButton");
@@ -570,6 +570,11 @@ QString AssetBrowser::targetFolder() const
     return m_folder;
 }
 
+QString AssetBrowser::importFolder() const
+{
+    return m_ctx->projectDir().isEmpty() ? QString() : m_folder;
+}
+
 void AssetBrowser::openEntry(const QString &path)
 {
     if (QFileInfo(path).isDir())
@@ -726,7 +731,9 @@ bool AssetBrowser::eventFilter(QObject *watched, QEvent *event)
         {
             e->setDropAction(Qt::CopyAction);
             e->accept();
-            m_importer->import(files, targetFolder());
+            const QModelIndex index = m_list->indexAt(e->position().toPoint());
+            const QString hovered = index.isValid() ? m_files->filePath(m_proxy->mapToSource(index)) : QString();
+            m_importer->import(files, QFileInfo(hovered).isDir() ? hovered : importFolder());
         }
         return true;
     }
@@ -754,7 +761,7 @@ void AssetBrowser::showContextMenu(const QPoint &pos)
     {
         fillNewMenu(menu.addMenu(tr("New")));
         menu.addAction(tr("Import..."), this, [this]
-                       { m_importer->importDialog(targetFolder()); });
+                       { m_importer->importDialog(importFolder()); });
         if (!m_folder.isEmpty())
         {
             menu.addSeparator();
@@ -915,7 +922,7 @@ bool AssetBrowser::handleTreeDrop(QEvent *event)
             QTimer::singleShot(0, this, [this, entries, folder]
                                { moveEntries(entries, folder); });
         else if (import)
-            m_importer->import(imports, QDir(folder) == QDir(m_ctx->projectDir()) ? QString() : folder);
+            m_importer->import(imports, folder);
         restoreCurrent();
     }
     return true;
@@ -941,7 +948,7 @@ void AssetBrowser::renameEntry(const QString &path)
     }
     const QString newSuffix = QFileInfo(name).suffix();
     if (info.isFile() && newSuffix.compare(info.suffix(), Qt::CaseInsensitive) != 0 &&
-        QMessageBox::question(this, tr("Rename"), tr("Change the extension from .%1 to .%2? The file may stop opening or loading.").arg(info.suffix(), newSuffix)) != QMessageBox::Yes)
+        QMessageBox::question(this, tr("Rename"), tr("Change the extension from .%1 to .%2? The file may stop opening or loading.").arg(info.suffix(), newSuffix), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
         return;
     relocate({{path, info.dir().filePath(name)}});
 }
@@ -1057,8 +1064,23 @@ void AssetBrowser::relocate(const QList<QPair<QString, QString>> &moves)
 
     if (!moved.isEmpty())
     {
-        AssetFileOps::updateReferences(m_ctx, moved);
-        m_ctx->materials()->reload();
+        // A full material reload drops every viewport texture and thumbnail; only do it when materials can be affected.
+        static const QStringList materialSuffixes = {"mat", "ktex", "png", "jpg", "jpeg", "tga", "bmp", "dds", "hdr"};
+        bool materialsTouched = false;
+        for (auto it = moved.cbegin(); it != moved.cend() && !materialsTouched; ++it)
+            materialsTouched = materialSuffixes.contains(QFileInfo(it.key()).suffix().toLower());
+        if (materialsTouched)
+            m_ctx->materials()->reload();
+        AssetFileOps::updateReferences(m_ctx, moved, this, [this, materialsTouched](const QStringList &rewritten)
+                                       {
+            bool matRewritten = false;
+            for (const QString &file : rewritten)
+            {
+                m_ctx->log(tr("Updated paths in %1").arg(file));
+                matRewritten |= file.endsWith(".mat", Qt::CaseInsensitive);
+            }
+            if (matRewritten && !materialsTouched)
+                m_ctx->materials()->reload(); });
         if (folderMoved)
         {
             m_tree->setCurrentIndex(m_dirProxy->mapFromSource(m_dirs->index(m_folder)));
@@ -1106,7 +1128,7 @@ void AssetBrowser::deleteEntries(const QStringList &paths)
             listed << tr("  ...and %1 more").arg(references.size() - kShown);
         question += "\n\n" + tr("Still used by:") + '\n' + listed.join('\n');
     }
-    if (QMessageBox::question(this, tr("Delete"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (QMessageBox::question(this, tr("Delete"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
         return;
 
     QStringList removed;

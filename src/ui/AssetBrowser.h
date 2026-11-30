@@ -28,8 +28,10 @@ class AssetBrowser : public QWidget
 public:
     AssetBrowser(EditorContext *ctx, AssetImporter *importer, QWidget *parent = nullptr);
 
-    // Folder shown in the grid, "" when it is the content root (imports then use type folders).
+    // Folder shown in the grid, "" when it is the content root (new assets then use type folders).
     QString targetFolder() const;
+    // Folder shown in the grid, root included; imports land here.
+    QString importFolder() const;
     void openAsset(const QString &path);
     void createFromTemplate(const AssetTemplate &tmpl, const QString &folder);
     void reveal(const QString &path);

@@ -8,10 +8,12 @@
 #include "modules/map/MapEditorTab.h"
 #include "ui/AssetBrowser.h"
 #include "ui/BrandDialogs.h"
+#include "ui/BuildMenu.h"
 #include "ui/EditorSettingsDialog.h"
 #include "ui/KesStyle.h"
 #include "ui/ProblemsPanel.h"
 #include "ui/ProjectSettingsDialog.h"
+#include "ui/SplashScreen.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
@@ -34,7 +36,9 @@
 
 MainWindow::MainWindow()
 {
+    SplashScreen::status(tr("Loading project"));
     m_ctx = new EditorContext(this);
+    SplashScreen::status(tr("Loading editor modules"));
     registerBuiltinModules(m_modules);
     AssetEditors::setForgeOpens([this](const QString& path)
         { return m_modules.moduleFor(path) != nullptr; });
@@ -60,9 +64,11 @@ MainWindow::MainWindow()
         if (m_problems) m_problems->scheduleRefresh();
         if (EditorTab* tab = currentTab()) tab->activated(); });
 
+    SplashScreen::status(tr("Creating panels"));
     createDocks();
     createFileMenu();
     createAssetsMenu();
+    createToolsMenu();
     createWindowMenu();
     m_helpMenu = new QMenu(tr("&Help"), this);
     m_helpMenu->addAction(tr("&About KES Editor"), this, [this]
@@ -95,12 +101,27 @@ MainWindow::MainWindow()
         { editorSettings::setLastMap(projectKey(), m_ctx->doc()->filePath()); });
 
     if (m_ctx->project().isValid())
-    {
         m_ctx->log(tr("Project: %1 (%2)").arg(m_ctx->project().name, m_ctx->project().filePath));
-        QTimer::singleShot(0, this, &MainWindow::openStartupMap); // after a map given on the command line
+}
+
+void MainWindow::openStartupFiles(const QString& file)
+{
+    if (!file.isEmpty())
+    {
+        SplashScreen::status(tr("Opening %1").arg(QFileInfo(file).fileName()));
+        openFile(file);
     }
-    else
-        QTimer::singleShot(0, this, &MainWindow::promptForProject); // once the window is visible
+    if (m_ctx->project().isValid())
+    {
+        SplashScreen::status(tr("Opening map"));
+        openStartupMap();
+    }
+}
+
+void MainWindow::promptForProjectIfNeeded()
+{
+    if (!m_ctx->project().isValid())
+        promptForProject();
 }
 
 MainWindow::~MainWindow()
@@ -186,19 +207,123 @@ void MainWindow::createAssetsMenu()
         create->addAction(tmpl.label, this, [this, tmpl]
             { m_assets->createFromTemplate(tmpl, QString()); });
 
-    QMenu* launch = m_assetsMenu->addMenu(tr("&Launch"));
-    connect(launch, &QMenu::aboutToShow, this, [this, launch]
-        {
-        launch->clear();
-        for (const QString &program : AssetEditors::programs())
-            launch->addAction(program, this, [this, program]
-                              { AssetEditors::launch(m_ctx, this, program); }); });
-
     m_assetsMenu->addSeparator();
     m_assetsMenu->addAction(tr("Open Content &Folder"), this, [this]
         {
         if (!m_ctx->projectDir().isEmpty())
             QDesktopServices::openUrl(QUrl::fromLocalFile(m_ctx->projectDir())); });
+}
+
+void MainWindow::createToolsMenu()
+{
+    m_build = new BuildMenu(m_ctx, this);
+    m_toolsMenu = new QMenu(tr("&Tools"), this);
+    m_toolsSeparator = new QAction(this);
+    m_toolsSeparator->setSeparator(true);
+    m_toolActions << m_toolsMenu->addAction(tr("&Build Launcher"), m_build, &BuildMenu::openLauncher);
+    m_buildButton = m_build->createButton(this);
+    m_placeBuildButton = new QTimer(this);
+    m_placeBuildButton->setSingleShot(true);
+    connect(m_placeBuildButton, &QTimer::timeout, this, &MainWindow::placeBuildButton);
+    auto schedule = [this] { m_placeBuildButton->start(0); };
+    connect(m_build, &BuildMenu::buildingChanged, this, schedule);
+    for (QDockWidget* d : m_sharedDocks)
+    {
+        connect(d, &QDockWidget::visibilityChanged, this, schedule);
+        connect(d, &QDockWidget::topLevelChanged, this, schedule);
+        connect(d, &QDockWidget::dockLocationChanged, this, schedule);
+        connect(d, &QDockWidget::windowTitleChanged, this, schedule);
+    }
+}
+
+// The dock tab bar (Asset Browser / Console / Problems) belongs to QMainWindow's layout and takes
+// no widgets, so the Build button floats over its right end and follows it around.
+void MainWindow::placeBuildButton()
+{
+    QTabBar* bar = nullptr;
+    for (QTabBar* tb : findChildren<QTabBar*>(QString(), Qt::FindDirectChildrenOnly))
+    {
+        if (!tb->isVisible())
+            continue;
+        if (!tb->property("kesBuildWatched").toBool())
+        {
+            tb->setProperty("kesBuildWatched", true);
+            tb->installEventFilter(this);
+        }
+        for (int i = 0; i < tb->count() && !bar; ++i)
+            for (QDockWidget* d : m_sharedDocks)
+                if (tb->tabText(i) == d->windowTitle())
+                {
+                    bar = tb;
+                    break;
+                }
+        if (bar)
+            break;
+    }
+
+    QDockWidget* dock = nullptr;
+    for (QDockWidget* d : m_sharedDocks)
+        if (d->isVisible() && !d->isFloating() && (!dock || (bar && bar->tabText(bar->currentIndex()) == d->windowTitle())))
+            dock = d;
+    if (!dock)
+    {
+        m_buildButton->hide();
+        return;
+    }
+
+    const QSize hint = m_buildButton->sizeHint();
+    QRect r;
+    if (bar)
+    {
+        // Right edge of the dock area the tabs belong to, at the tab bar's height.
+        const int right = dock->geometry().right();
+        r = QRect(right - hint.width() - 2, bar->geometry().y(), hint.width(), bar->height());
+    }
+    else
+    {
+        // Docks not tabbed together: sit in the dock's title bar, left of its buttons.
+        const QRect g = dock->geometry();
+        const int titleH = dock->style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, dock);
+        r = QRect(g.right() - hint.width() - 48, g.top(), hint.width(), qMax(titleH, hint.height()));
+    }
+    m_buildButton->setGeometry(r);
+    m_buildButton->show();
+    m_buildButton->raise();
+}
+
+bool MainWindow::event(QEvent* e)
+{
+    switch (e->type())
+    {
+    case QEvent::LayoutRequest:
+    case QEvent::Resize:
+    case QEvent::ChildAdded:
+    case QEvent::Show:
+        if (m_placeBuildButton)
+            m_placeBuildButton->start(0);
+        break;
+    default:
+        break;
+    }
+    return QMainWindow::event(e);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* e)
+{
+    switch (e->type())
+    {
+    case QEvent::Move:
+    case QEvent::Resize:
+    case QEvent::Show:
+    case QEvent::Hide:
+    case QEvent::LayoutRequest:
+        if (m_placeBuildButton)
+            m_placeBuildButton->start(0);
+        break;
+    default:
+        break;
+    }
+    return QMainWindow::eventFilter(watched, e);
 }
 
 void MainWindow::createWindowMenu()
@@ -271,10 +396,29 @@ void MainWindow::rebuildMenuBar()
 {
     menuBar()->clear();
     menuBar()->addMenu(m_fileMenu);
+    // A tab with a Tools menu of its own (the map editor) gets the global entries appended to it.
+    if (m_mergedToolsMenu)
+    {
+        m_mergedToolsMenu->removeAction(m_toolsSeparator);
+        for (QAction* a : m_toolActions)
+            m_mergedToolsMenu->removeAction(a);
+        m_mergedToolsMenu = nullptr;
+    }
     if (EditorTab* tab = currentTab())
         for (QMenu* menu : tab->menus())
+        {
             menuBar()->addMenu(menu);
+            if (!m_mergedToolsMenu && menu->title().remove('&') == m_toolsMenu->title().remove('&'))
+                m_mergedToolsMenu = menu;
+        }
+    if (m_mergedToolsMenu)
+    {
+        m_mergedToolsMenu->addAction(m_toolsSeparator);
+        m_mergedToolsMenu->addActions(m_toolActions);
+    }
     menuBar()->addMenu(m_assetsMenu);
+    if (!m_mergedToolsMenu)
+        menuBar()->addMenu(m_toolsMenu);
     menuBar()->addMenu(m_windowMenu);
     menuBar()->addMenu(m_helpMenu);
 
@@ -697,7 +841,7 @@ void MainWindow::dropEvent(QDropEvent* e)
     }
     if (!sources.isEmpty())
     {
-        m_importer->import(sources);
+        m_importer->import(sources, m_assets ? m_assets->importFolder() : QString());
         handled = true;
     }
     if (handled)

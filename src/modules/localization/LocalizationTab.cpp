@@ -607,7 +607,8 @@ namespace kle
     {
         if (!loaded_) return;
         if (!undo_->isClean() &&
-            QMessageBox::question(this, QString::fromLatin1(kTool), QStringLiteral("Discard unsaved changes and reload the files from disk?")) !=
+            QMessageBox::question(this, QString::fromLatin1(kTool), QStringLiteral("Discard unsaved changes and reload the files from disk?"),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) !=
                 QMessageBox::Yes)
             return;
         undo_->setClean();
@@ -658,7 +659,7 @@ namespace kle
         }
         if (keys.isEmpty()) return;
         const QString what = keys.size() == 1 ? QStringLiteral("#%1").arg(keys.first()) : QStringLiteral("%1 keys").arg(keys.size());
-        if (QMessageBox::question(this, QString::fromLatin1(kTool), QStringLiteral("Delete %1 from every language?").arg(what)) != QMessageBox::Yes)
+        if (QMessageBox::question(this, QString::fromLatin1(kTool), QStringLiteral("Delete %1 from every language?").arg(what), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
             return;
         applyEdit(QStringLiteral("Delete %1").arg(what), {}, [&](LocProject& p)
             {

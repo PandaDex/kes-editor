@@ -4,7 +4,6 @@
 #include <fstream>
 #include <iterator>
 
-// loose files only, no pak lookup
 bool LoadAssetFileBytes(const char* path, std::vector<uint8_t>& outData, std::string* outError)
 {
     outData.clear();

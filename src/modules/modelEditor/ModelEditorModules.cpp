@@ -162,9 +162,6 @@ namespace kme
 
     } // namespace
 
-    // ---------------------------------------------------------------------------------------------
-    // Model tab
-
     ModelEditorTab::ModelEditorTab(EditorContext* ctx, QWidget* parent)
         : EditorTab(ctx, QStringLiteral("model"), parent)
     {
@@ -341,9 +338,6 @@ namespace kme
     {
         m_animation->setClips(scanClips(m_preview, m_doc->isOpen() ? m_doc->path() : QString()));
     }
-
-    // ---------------------------------------------------------------------------------------------
-    // Animation graph tab
 
     AnimGraphTab::AnimGraphTab(EditorContext* ctx, QWidget* parent)
         : EditorTab(ctx, QStringLiteral("animGraph"), parent)
@@ -682,13 +676,14 @@ namespace kme
         };
 
         QAction* cut = makeAction(this, "Cu&t", QKeySequence::Cut, onGraph([](auto* e)
-            { e->scene()->cutSelection(); }));
+                                                                       { e->scene()->cutSelection(); }));
         QAction* copy = makeAction(this, "&Copy", QKeySequence::Copy, onGraph([](auto* e)
-            { e->scene()->copySelection(); }), "copy");
+                                                                          { e->scene()->copySelection(); }),
+            "copy");
         QAction* paste = makeAction(this, "&Paste", QKeySequence::Paste, onGraph([](auto* e)
-            { e->scene()->paste(e->view()->cursorScenePos()); }));
+                                                                             { e->scene()->paste(e->view()->cursorScenePos()); }));
         QAction* duplicate = makeAction(this, "&Duplicate", QKeySequence("Ctrl+D"), onGraph([](auto* e)
-            { e->scene()->duplicateSelection(); }));
+                                                                                        { e->scene()->duplicateSelection(); }));
         QAction* remove = makeAction(this, "De&lete", QKeySequence::Delete, [this]
             {
             if (nodegraph::GraphEditor* e = currentGraphEditor()) e->scene()->deleteSelection();
@@ -702,15 +697,15 @@ namespace kme
             if (nodegraph::GraphEditor* e = currentGraphEditor()) e->showAddNodePopup();
             else if (StateMachineEditor* m = currentMachineEditor()) m->scene()->addStateAt(m->view()->cursorScenePos()); }, "plus");
         QAction* frameAll = makeAction(this, "Frame &All", QKeySequence(Qt::Key_F), onView([](auto* v)
-            { v->frameAll(); }));
+                                                                                        { v->frameAll(); }));
         QAction* frameSelection = makeAction(this, "Frame &Selection", QKeySequence("Shift+F"), onView([](auto* v)
-            { v->frameSelection(); }));
+                                                                                                    { v->frameSelection(); }));
         QAction* zoomIn = makeAction(this, "Zoom &In", QKeySequence::ZoomIn, onView([](auto* v)
-            { v->zoomBy(1.2); }));
+                                                                                 { v->zoomBy(1.2); }));
         QAction* zoomOut = makeAction(this, "Zoom &Out", QKeySequence::ZoomOut, onView([](auto* v)
-            { v->zoomBy(1 / 1.2); }));
+                                                                                    { v->zoomBy(1 / 1.2); }));
         QAction* zoomReset = makeAction(this, "&Reset Zoom", QKeySequence("Ctrl+0"), onView([](auto* v)
-            { v->resetZoom(); }));
+                                                                                         { v->resetZoom(); }));
         QAction* up = makeAction(this, "&Up One Level", QKeySequence("Alt+Up"), [this]
             { goToDepth(int(m_path.size()) - 2); });
         m_snap = new QAction("Snap to &Grid", this);

@@ -14,15 +14,18 @@
 
 namespace
 {
-    std::function<bool(const QString &)> &forgeOpens()
+    std::function<bool(const QString&)>& forgeOpens()
     {
-        static std::function<bool(const QString &)> fn;
+        static std::function<bool(const QString&)> fn;
         return fn;
     }
 
-    QString settingsKey(const QString &name) { return "assetEditors/" + name; }
+    QString settingsKey(const QString& name)
+    {
+        return "assetEditors/" + name;
+    }
 
-    QStringList baseDirs(EditorContext *ctx)
+    QStringList baseDirs(EditorContext* ctx)
     {
         QStringList bases;
         if (ctx && ctx->project().isValid())
@@ -31,26 +34,26 @@ namespace
         return bases;
     }
 
-    QStringList searchDirs(EditorContext *ctx)
+    QStringList searchDirs(EditorContext* ctx)
     {
         QStringList dirs;
-        for (const QString &base : baseDirs(ctx))
-            for (const QString &relative : kToolSearchDirs)
+        for (const QString& base : baseDirs(ctx))
+            for (const QString& relative : kToolSearchDirs)
                 dirs << QDir::cleanPath(QDir(base).absoluteFilePath(relative));
         dirs.removeDuplicates();
         return dirs;
     }
 
-    QStringList alternatives(const QString &value)
+    QStringList alternatives(const QString& value)
     {
         QStringList out;
-        for (const QString &alt : value.split('|', Qt::SkipEmptyParts))
+        for (const QString& alt : value.split('|', Qt::SkipEmptyParts))
             if (!alt.trimmed().isEmpty())
                 out << alt.trimmed();
         return out;
     }
 
-    QString expand(QString arg, EditorContext *ctx, const QString &file)
+    QString expand(QString arg, EditorContext* ctx, const QString& file)
     {
         arg.replace("{file}", QDir::toNativeSeparators(file));
         arg.replace("{content}", QDir::toNativeSeparators(ctx->projectDir()));
@@ -60,23 +63,22 @@ namespace
         return arg;
     }
 
-    bool startDetached(const QString &program, const QStringList &args, QString *error)
+    bool startDetached(const QString& program, const QStringList& args, QString* error)
     {
         QProcess process;
         process.setWorkingDirectory(QFileInfo(program).absolutePath());
 #ifdef Q_OS_WIN
-        // Batch files (VS Code's "code" is code.cmd) need cmd.exe; /s keeps the quoting intact.
         const QString suffix = QFileInfo(program).suffix().toLower();
         if (suffix == "cmd" || suffix == "bat")
         {
             QString line = "/d /s /c \"\"" + QDir::toNativeSeparators(program) + "\"";
-            for (const QString &a : args)
+            for (const QString& a : args)
                 line += " \"" + a + "\"";
             line += "\"";
             process.setProgram(qEnvironmentVariable("ComSpec", "cmd.exe"));
             process.setNativeArguments(line);
-            process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *a)
-                                                      { a->flags |= 0x08000000; /* CREATE_NO_WINDOW */ });
+            process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* a)
+                { a->flags |= 0x08000000; /* CREATE_NO_WINDOW */ });
         }
         else
 #endif
@@ -94,19 +96,19 @@ namespace
 
 namespace AssetEditors
 {
-    void setForgeOpens(std::function<bool(const QString &)> canOpen)
+    void setForgeOpens(std::function<bool(const QString&)> canOpen)
     {
         forgeOpens() = std::move(canOpen);
     }
 
-    QString editorFor(const QString &path)
+    QString editorFor(const QString& path)
     {
         if (forgeOpens() && forgeOpens()(path))
             return QStringLiteral("@forge");
         return kAssetEditors.value(QFileInfo(path).suffix().toLower());
     }
 
-    QString editorLabel(const QString &path)
+    QString editorLabel(const QString& path)
     {
         const QStringList alts = alternatives(editorFor(path));
         if (alts.isEmpty())
@@ -119,7 +121,7 @@ namespace AssetEditors
         return parts.isEmpty() ? QString() : QFileInfo(parts.first()).completeBaseName();
     }
 
-    QString findProgram(EditorContext *ctx, const QString &name, QWidget *parent)
+    QString findProgram(EditorContext* ctx, const QString& name, QWidget* parent)
     {
         QSettings settings;
         const QString remembered = settings.value(settingsKey(name)).toString();
@@ -133,7 +135,7 @@ namespace AssetEditors
         }
         else if (name.contains('/') || name.contains('\\'))
         {
-            for (const QString &base : baseDirs(ctx))
+            for (const QString& base : baseDirs(ctx))
             {
                 const QString candidate = QDir::cleanPath(QDir(base).absoluteFilePath(name));
                 if (QFileInfo(candidate).isFile())
@@ -152,7 +154,8 @@ namespace AssetEditors
         if (!parent)
             return {};
         const auto answer = QMessageBox::question(parent, QObject::tr("Program not found"),
-                                                  QObject::tr("KES Editor could not find \"%1\".\n\nLocate it now? The choice is remembered.").arg(name));
+            QObject::tr("KES Editor could not find \"%1\".\n\nLocate it now? The choice is remembered.").arg(name),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         if (answer != QMessageBox::Yes)
             return {};
 #ifdef Q_OS_WIN
@@ -167,19 +170,19 @@ namespace AssetEditors
         return picked;
     }
 
-    OpenResult open(EditorContext *ctx, QWidget *parent, const QString &path)
+    OpenResult open(EditorContext* ctx, QWidget* parent, const QString& path)
     {
         const QString suffix = QFileInfo(path).suffix().toLower();
         const QStringList alts = alternatives(editorFor(path));
         if (alts.isEmpty())
         {
             ctx->log(QObject::tr("No editor for .%1 files. Add one to kAssetEditors in src/assets/AssetTypeMap.cpp.").arg(suffix),
-                     LogLevel::Warning);
+                LogLevel::Warning);
             return OpenResult::NoEditor;
         }
 
         QString firstProgram;
-        for (const QString &alt : alts)
+        for (const QString& alt : alts)
         {
             if (alt == "@forge")
                 return OpenResult::OpenInForge;
@@ -213,7 +216,6 @@ namespace AssetEditors
             return OpenResult::Failed;
         }
 
-        // Nothing found on its own: let the user point at the first program in the list.
         if (!firstProgram.isEmpty())
         {
             const QString program = findProgram(ctx, firstProgram, parent);
@@ -224,24 +226,7 @@ namespace AssetEditors
         return OpenResult::Failed;
     }
 
-    QStringList programs()
-    {
-        QStringList out;
-        for (const QString &value : kAssetEditors)
-            for (const QString &alt : alternatives(value))
-            {
-                if (alt.startsWith('@'))
-                    continue;
-                const QStringList parts = QProcess::splitCommand(alt);
-                if (!parts.isEmpty() && !out.contains(parts.first()))
-                    out << parts.first();
-                break;  // later alternatives are fallbacks, not separate tools
-            }
-        out.sort(Qt::CaseInsensitive);
-        return out;
-    }
-
-    bool launch(EditorContext *ctx, QWidget *parent, const QString &program, const QStringList &args)
+    bool launch(EditorContext* ctx, QWidget* parent, const QString& program, const QStringList& args)
     {
         const QString path = findProgram(ctx, program, parent);
         if (path.isEmpty())
