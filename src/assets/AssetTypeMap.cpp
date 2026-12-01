@@ -40,7 +40,7 @@ const QString kImporterProgram = "model-importer";
 
 const QList<ImportRule> kImportRules = {
     { "Models and animations", { "fbx", "gltf", "glb", "obj" }, "kmodel", "meshes" },
-    { "Textures", { "png", "jpg", "jpeg", "bmp", "tif", "tiff" }, "ktex", "textures" },
+    { "Textures", { "png", "jpg", "jpeg", "bmp", "tga" }, "ktex", "textures" },
     { "HDR environments", { "hdr" }, "kenv", "textures/environments" },
     { "Sounds", { "wav", "mp3", "ogg" }, "snd", "sounds" },
 };
