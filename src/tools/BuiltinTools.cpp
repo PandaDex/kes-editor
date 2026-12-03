@@ -22,17 +22,27 @@
 #include <QSpinBox>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <algorithm>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <QVBoxLayout>
 
 namespace
 {
     const QColor kOrange(245, 181, 74); // kes::style accent
-    const QColor kAxisColors[3] = {QColor(235, 70, 70), QColor(80, 210, 80), QColor(80, 130, 245)};
-    const QVector3D kAxisDirs[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const QColor kAxisColors[3] = { QColor(235, 70, 70), QColor(80, 210, 80), QColor(80, 130, 245) };
+    const QVector3D kAxisDirs[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
     constexpr float kPi = 3.14159265358979f;
-    constexpr int kUniformHandle = 3; // scale gizmo centre box
+    // Gizmo handle ids: 0..2 are the X/Y/Z axes (or rings when rotating).
+    constexpr int kUniformHandle = 3; // centre: uniform scale, or free move in the view plane
+    constexpr int kPlaneHandle = 4; // 4..6: two-axis handle of the plane whose normal is axis (id - 4)
+    constexpr int kScreenRing = 7; // rotation around the view direction
+    const QColor kHighlight(255, 235, 90);
+    constexpr float kPlaneLo = 0.22f, kPlaneHi = 0.42f; // move plane square, in gizmo lengths
+    constexpr float kScalePlaneLo = 0.36f, kScalePlaneHi = 0.54f; // scale plane band (u + v), in gizmo lengths
+    constexpr float kScreenRingScale = 1.2f;
+    constexpr int kRingSegments = 64;
 
     QString formatScaleValue(float v)
     {
@@ -41,19 +51,19 @@ namespace
 
     // Point entities don't change size through their origin: scale the class's Scale key instead.
     // A vector Scale is in model space, so a world axis scales the model axis closest to it.
-    const PropertyDef *scaleProperty(const ClassDef *def)
+    const PropertyDef* scaleProperty(const ClassDef* def)
     {
-        const PropertyDef *prop = nullptr;
+        const PropertyDef* prop = nullptr;
         if (def)
-            for (const PropertyDef &p : def->props)
+            for (const PropertyDef& p : def->props)
                 if (p.key.compare(QLatin1String("Scale"), Qt::CaseInsensitive) == 0)
                     prop = &p;
         return prop;
     }
 
-    void scalePointEntity(MapObject &o, const ClassDef *def, int axis, float factor)
+    void scalePointEntity(MapObject& o, const ClassDef* def, int axis, float factor)
     {
-        const PropertyDef *prop = scaleProperty(def);
+        const PropertyDef* prop = scaleProperty(def);
         if (!prop)
             return;
         QString key = prop->key;
@@ -95,36 +105,171 @@ namespace
         o.kv[key] = QString("%1 %2 %3").arg(formatScaleValue(s.x()), formatScaleValue(s.y()), formatScaleValue(s.z()));
     }
 
-    void gizmoPlaneBasis(int axis, QVector3D &u, QVector3D &v)
+    void gizmoPlaneBasis(int axis, QVector3D& u, QVector3D& v)
     {
         static const QVector3D bases[3][2] = {
-            {{0, 1, 0}, {0, 0, 1}},
-            {{0, 0, 1}, {1, 0, 0}},
-            {{1, 0, 0}, {0, 1, 0}}};
+            { { 0, 1, 0 }, { 0, 0, 1 } },
+            { { 0, 0, 1 }, { 1, 0, 0 } },
+            { { 1, 0, 0 }, { 0, 1, 0 } }
+        };
         u = bases[axis][0];
         v = bases[axis][1];
     }
 
-    float pointSegmentDistance(const QPointF &p, const QPointF &a, const QPointF &b)
+    QVector3D viewDirection(const Camera& cam, const QVector3D& at)
+    {
+        const QVector3D d = at - cam.pos;
+        return d.lengthSquared() > 1e-6f ? d.normalized() : cam.forward();
+    }
+
+    // Two unit vectors spanning the plane perpendicular to n.
+    void perpendicularBasis(const QVector3D& n, QVector3D& u, QVector3D& v)
+    {
+        u = QVector3D::crossProduct(n, QVector3D(0, 0, 1));
+        if (u.lengthSquared() < 1e-6f)
+            u = QVector3D::crossProduct(n, QVector3D(1, 0, 0));
+        u.normalize();
+        v = QVector3D::crossProduct(u, n).normalized();
+    }
+
+    void ringBasis(const Camera& cam, const QVector3D& center, int handle, QVector3D& u, QVector3D& v)
+    {
+        if (handle == kScreenRing)
+            perpendicularBasis(viewDirection(cam, center), u, v);
+        else
+            gizmoPlaneBasis(handle, u, v);
+    }
+
+    // An axis pointing at the camera, or a plane seen edge-on, can't be dragged sensibly: hide it.
+    bool axisUsable(const QVector3D& view, int axis)
+    {
+        return std::abs(QVector3D::dotProduct(kAxisDirs[axis], view)) < 0.985f;
+    }
+    bool planeUsable(const QVector3D& view, int axis)
+    {
+        return std::abs(QVector3D::dotProduct(kAxisDirs[axis], view)) > 0.2f;
+    }
+
+    bool insidePlaneHandle(bool scale, float a, float b)
+    {
+        if (scale)
+            return a >= 0.f && b >= 0.f && a + b >= kScalePlaneLo && a + b <= kScalePlaneHi;
+        return a >= kPlaneLo && a <= kPlaneHi && b >= kPlaneLo && b <= kPlaneHi;
+    }
+
+    QColor withAlpha(QColor c, int alpha)
+    {
+        c.setAlpha(alpha);
+        return c;
+    }
+
+    // A line drawn as a camera-facing quad, so gizmo parts have real thickness.
+    void strip(Batch& b, const Camera& cam, const QVector3D& a, const QVector3D& c, float pixels, const QColor& col)
+    {
+        const QVector3D mid = (a + c) * 0.5f;
+        QVector3D side = QVector3D::crossProduct(c - a, viewDirection(cam, mid));
+        if (side.lengthSquared() < 1e-12f)
+            return;
+        side = side.normalized() * (cam.unitsPerPixel(mid) * pixels * 0.5f);
+        b.quad(a - side, a + side, c + side, c - side, col, true, 1.f);
+    }
+
+    // Overlay geometry has no depth test, so faces turned away from the camera are emitted first.
+    struct GizmoMesh
+    {
+        struct Tri
+        {
+            QVector3D a, b, c;
+            QColor col;
+            float shade;
+            bool front;
+        };
+        const Camera& cam;
+        QVector<Tri> tris;
+
+        void add(const QVector3D& a, const QVector3D& b, const QVector3D& c, const QColor& col, const QVector3D& normal)
+        {
+            const bool front = QVector3D::dotProduct(normal, viewDirection(cam, (a + b + c) / 3.f)) < 0.f;
+            tris.push_back({ a, b, c, col, Batch::faceShade(normal), front });
+        }
+        void cone(const QVector3D& base, const QVector3D& tip, float radius, const QColor& col)
+        {
+            const QVector3D axis = (tip - base).normalized();
+            const float height = (tip - base).length();
+            QVector3D u, v;
+            perpendicularBasis(axis, u, v);
+            constexpr int kSegments = 16;
+            for (int i = 0; i < kSegments; ++i)
+            {
+                const float a0 = 2.f * kPi * i / kSegments, a1 = 2.f * kPi * (i + 1) / kSegments;
+                const QVector3D r0 = u * std::cos(a0) + v * std::sin(a0), r1 = u * std::cos(a1) + v * std::sin(a1);
+                const QVector3D p0 = base + r0 * radius, p1 = base + r1 * radius;
+                const QVector3D radial = (r0 + r1).normalized();
+                add(tip, p0, p1, col, (radial * height + axis * radius).normalized());
+                add(base, p1, p0, col, -axis);
+            }
+        }
+        void cube(const QVector3D& center, float half, const QColor& col)
+        {
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                QVector3D u, v;
+                gizmoPlaneBasis(axis, u, v);
+                for (float sign : { -1.f, 1.f })
+                {
+                    const QVector3D n = kAxisDirs[axis] * sign;
+                    const QVector3D f = center + n * half;
+                    const QVector3D p00 = f - (u + v) * half, p10 = f + (u - v) * half;
+                    const QVector3D p11 = f + (u + v) * half, p01 = f + (v - u) * half;
+                    add(p00, p10, p11, col, n);
+                    add(p00, p11, p01, col, n);
+                }
+            }
+        }
+        void flush(Batch& b)
+        {
+            for (bool pass : { false, true })
+                for (const Tri& t : tris)
+                    if (t.front == pass)
+                        b.tri(t.a, t.b, t.c, t.col, true, t.shade);
+            tris.clear();
+        }
+    };
+
+    // Flat disc facing the camera.
+    void disc(Batch& b, const Camera& cam, const QVector3D& center, float radius, const QColor& col)
+    {
+        QVector3D u, v;
+        perpendicularBasis(viewDirection(cam, center), u, v);
+        constexpr int kSegments = 20;
+        for (int i = 0; i < kSegments; ++i)
+        {
+            const float a0 = 2.f * kPi * i / kSegments, a1 = 2.f * kPi * (i + 1) / kSegments;
+            b.tri(center, center + (u * std::cos(a0) + v * std::sin(a0)) * radius,
+                center + (u * std::cos(a1) + v * std::sin(a1)) * radius, col, true);
+        }
+    }
+
+    float pointSegmentDistance(const QPointF& p, const QPointF& a, const QPointF& b)
     {
         const QPointF ab = b - a;
         const float lengthSquared = float(ab.x() * ab.x() + ab.y() * ab.y());
         const float t = lengthSquared > 0.f
-                            ? std::clamp(float(((p.x() - a.x()) * ab.x() + (p.y() - a.y()) * ab.y()) / lengthSquared), 0.f, 1.f)
-                            : 0.f;
+            ? std::clamp(float(((p.x() - a.x()) * ab.x() + (p.y() - a.y()) * ab.y()) / lengthSquared), 0.f, 1.f)
+            : 0.f;
         const QPointF nearest = a + ab * t;
         return float(std::hypot(p.x() - nearest.x(), p.y() - nearest.y()));
     }
 
-    void marker(Batch &b, Viewport *vp, const QVector3D &p, float pixels, const QColor &c)
+    void marker(Batch& b, Viewport* vp, const QVector3D& p, float pixels, const QColor& c)
     {
         const float h = vp->camera().unitsPerPixel(p) * pixels;
         b.solidBox(AABB(p - QVector3D(h, h, h), p + QVector3D(h, h, h)), c, true);
     }
 
-    void circleMarker(Batch &b, Viewport *vp, const QVector3D &p, float pixels, const QColor &c)
+    void circleMarker(Batch& b, Viewport* vp, const QVector3D& p, float pixels, const QColor& c)
     {
-        const Camera &cam = vp->camera();
+        const Camera& cam = vp->camera();
         const float r = cam.unitsPerPixel(p) * pixels;
         QVector3D u, v;
         u[cam.axisH()] = 1.f;
@@ -139,7 +284,7 @@ namespace
         }
     }
 
-    void drawLabel(QPainter &p, const QPointF &at, const QString &text)
+    void drawLabel(QPainter& p, const QPointF& at, const QString& text)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
@@ -154,26 +299,27 @@ namespace
     }
 }
 
-SelectTool::SelectTool(EditorContext *ctx) : Tool(ctx) {}
+SelectTool::SelectTool(EditorContext* ctx) : Tool(ctx) {}
 
 void SelectTool::deactivate()
 {
     cancelDrag();
+    m_handleHover = m_toolbarHover = -1;
 }
 
-bool SelectTool::hasHandles(const MapObject &o) const
+bool SelectTool::hasHandles(const MapObject& o) const
 {
     if (o.solid)
         return true;
     return !o.classname.isEmpty() && scaleProperty(m_ctx->registry()->resolved(o.classname));
 }
 
-AABB SelectTool::handleBounds(const MapObject &o) const
+AABB SelectTool::handleBounds(const MapObject& o) const
 {
     if (!o.solid)
     {
-        const ClassDef *def = o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname);
-        if (const ModelAsset *model = m_ctx->models()->find(objectValue(o, "Model", def ? def->model : QString()).trimmed()))
+        const ClassDef* def = o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname);
+        if (const ModelAsset* model = m_ctx->models()->find(objectValue(o, "Model", def ? def->model : QString()).trimmed()))
         {
             const AABB b = ModelCache::worldBounds(*model, ModelCache::placement(o));
             if (b.valid())
@@ -188,7 +334,7 @@ AABB SelectTool::handleSelectionBounds() const
     AABB b;
     for (ObjectId id : m_ctx->doc()->selection())
     {
-        const MapObject *o = m_ctx->doc()->find(id);
+        const MapObject* o = m_ctx->doc()->find(id);
         if (o && m_ctx->doc()->isVisible(*o) && hasHandles(*o))
             b.expand(handleBounds(*o));
     }
@@ -196,9 +342,9 @@ AABB SelectTool::handleSelectionBounds() const
 }
 
 // Handles: idx = (hx+1)*3 + (hy+1) with hx,hy in {-1,0,1}; idx 4 is the centre (unused).
-QPointF SelectTool::handleScreenPos(Viewport *vp, int idx, const AABB &b, QVector3D *worldOut) const
+QPointF SelectTool::handleScreenPos(Viewport* vp, int idx, const AABB& b, QVector3D* worldOut) const
 {
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     const int hx = idx / 3 - 1, hy = idx % 3 - 1;
     QVector3D w = b.center();
     w[cam.axisH()] = hx < 0 ? b.mn[cam.axisH()] : hx > 0 ? b.mx[cam.axisH()]
@@ -212,7 +358,7 @@ QPointF SelectTool::handleScreenPos(Viewport *vp, int idx, const AABB &b, QVecto
     return s;
 }
 
-int SelectTool::hitHandle(Viewport *vp, const QPointF &p) const
+int SelectTool::hitHandle(Viewport* vp, const QPointF& p) const
 {
     const AABB b = handleSelectionBounds();
     if (!vp->isOrtho() || !b.valid())
@@ -228,9 +374,20 @@ int SelectTool::hitHandle(Viewport *vp, const QPointF &p) const
     return -1;
 }
 
-float SelectTool::gizmoLength(Viewport *vp, const QVector3D &c) const { return vp->camera().unitsPerPixel(c) * 90.f; }
+float SelectTool::gizmoLength(Viewport* vp, const QVector3D& c) const
+{
+    return vp->camera().unitsPerPixel(c) * 95.f;
+}
 
-QRectF SelectTool::gizmoToolbarButtonRect(Viewport *vp, int index) const
+// The gizmo follows the selection while it is dragged; rotation keeps its pivot so the rings don't wobble.
+QVector3D SelectTool::gizmoDisplayCenter() const
+{
+    if (m_mode == Mode::Gizmo)
+        return m_gizmoCenter + m_gizmoOffset;
+    return m_ctx->doc()->selectionBounds().center();
+}
+
+QRectF SelectTool::gizmoToolbarButtonRect(Viewport* vp, int index) const
 {
     constexpr qreal buttonWidth = 30.0;
     constexpr qreal buttonHeight = 30.0;
@@ -238,10 +395,10 @@ QRectF SelectTool::gizmoToolbarButtonRect(Viewport *vp, int index) const
     constexpr qreal margin = 10.0;
     constexpr qreal totalWidth = buttonWidth * 3.0 + gap * 2.0;
     return QRectF(vp->width() - margin - totalWidth + index * (buttonWidth + gap),
-                  vp->height() - margin - buttonHeight, buttonWidth, buttonHeight);
+        vp->height() - margin - buttonHeight, buttonWidth, buttonHeight);
 }
 
-int SelectTool::hitGizmoToolbar(Viewport *vp, const QPointF &position) const
+int SelectTool::hitGizmoToolbar(Viewport* vp, const QPointF& position) const
 {
     if (vp->isOrtho())
         return -1;
@@ -252,7 +409,7 @@ int SelectTool::hitGizmoToolbar(Viewport *vp, const QPointF &position) const
 }
 
 // Parameter along line (center + axis*t) closest to the mouse ray.
-bool SelectTool::axisParam(Viewport *vp, const QPointF &p, const QVector3D &center, int axis, float &t) const
+bool SelectTool::axisParam(Viewport* vp, const QPointF& p, const QVector3D& center, int axis, float& t) const
 {
     const Ray r = vp->camera().ray(p);
     const QVector3D u = kAxisDirs[axis];
@@ -265,96 +422,131 @@ bool SelectTool::axisParam(Viewport *vp, const QPointF &p, const QVector3D &cent
     return true;
 }
 
-bool SelectTool::rotationVector(Viewport *vp, const QPointF &p, const QVector3D &center, int axis, QVector3D &vector) const
+bool SelectTool::planeHit(Viewport* vp, const QPointF& p, const QVector3D& center, const QVector3D& normal, QVector3D& out) const
 {
     const Ray ray = vp->camera().ray(p);
-    const QVector3D normal = kAxisDirs[axis];
     const float denominator = QVector3D::dotProduct(ray.dir, normal);
     if (std::abs(denominator) < 1e-5f)
         return false;
     const float t = QVector3D::dotProduct(center - ray.origin, normal) / denominator;
     if (t < 0.f)
         return false;
-    vector = ray.origin + ray.dir * t - center;
+    out = ray.origin + ray.dir * t;
+    return true;
+}
+
+bool SelectTool::rotationVector(Viewport* vp, const QPointF& p, const QVector3D& center, const QVector3D& normal, QVector3D& vector) const
+{
+    QVector3D hit;
+    if (!planeHit(vp, p, center, normal, hit))
+        return false;
+    vector = hit - center;
     if (vector.lengthSquared() < 1e-6f)
         return false;
     vector.normalize();
     return true;
 }
 
-int SelectTool::hitGizmo(Viewport *vp, const QPointF &p) const
+int SelectTool::hitGizmo(Viewport* vp, const QPointF& p) const
 {
     if (vp->isOrtho() || m_ctx->doc()->selection().isEmpty())
         return -1;
+    const Camera& cam = vp->camera();
     const QVector3D c = m_ctx->doc()->selectionBounds().center();
     const float L = gizmoLength(vp, c);
-    if (m_gizmoMode == GizmoMode::Scale)
-    {
-        QPointF centre;
-        if (vp->camera().project(c, centre) && std::abs(centre.x() - p.x()) <= 9 && std::abs(centre.y() - p.y()) <= 9)
-            return kUniformHandle;
-    }
+    const QVector3D view = viewDirection(cam, c);
+    QPointF centre;
+    if (!cam.project(c, centre))
+        return -1;
+
+    int best = -1;
+    float bestDistance = 8.f;
     if (m_gizmoMode == GizmoMode::Rotate)
     {
-        int best = -1;
-        float bestDistance = 9.f;
-        for (int axis = 0; axis < 3; ++axis)
+        auto testRing = [&](int handle, float radius)
         {
             QVector3D u, v;
-            gizmoPlaneBasis(axis, u, v);
+            ringBasis(cam, c, handle, u, v);
+            QVector3D previousWorld = c + u * radius;
             QPointF previous;
-            bool havePrevious = vp->camera().project(c + u * L, previous);
-            for (int segment = 1; segment <= 48; ++segment)
+            bool havePrevious = cam.project(previousWorld, previous);
+            for (int segment = 1; segment <= kRingSegments; ++segment)
             {
-                const float angle = 2.f * kPi * segment / 48.f;
+                const float angle = 2.f * kPi * segment / kRingSegments;
+                const QVector3D currentWorld = c + (u * std::cos(angle) + v * std::sin(angle)) * radius;
                 QPointF current;
-                const bool projected = vp->camera().project(c + (u * std::cos(angle) + v * std::sin(angle)) * L, current);
+                const bool projected = cam.project(currentWorld, current);
                 if (havePrevious && projected)
                 {
-                    const float distance = pointSegmentDistance(p, previous, current);
+                    float distance = pointSegmentDistance(p, previous, current);
+                    // the far half of a ring sits behind the near halves of the others
+                    if (handle != kScreenRing && QVector3D::dotProduct((previousWorld + currentWorld) * 0.5f - c, view) > 0.f)
+                        distance += 4.f;
                     if (distance < bestDistance)
                     {
                         bestDistance = distance;
-                        best = axis;
+                        best = handle;
                     }
                 }
                 previous = current;
+                previousWorld = currentWorld;
                 havePrevious = projected;
             }
-        }
+        };
+        for (int axis = 0; axis < 3; ++axis)
+            testRing(axis, L);
+        testRing(kScreenRing, L * kScreenRingScale);
         return best;
     }
-    const float thr = vp->camera().unitsPerPixel(c) * 9.f;
-    const Ray r = vp->camera().ray(p);
-    int best = -1;
-    float bestD = thr;
-    for (int i = 0; i < 3; ++i)
+
+    if (std::hypot(centre.x() - p.x(), centre.y() - p.y()) <= 10.0)
+        return kUniformHandle;
+    for (int axis = 0; axis < 3; ++axis)
     {
-        const QVector3D u = kAxisDirs[i];
-        const QVector3D w0 = r.origin - c;
-        const float b = QVector3D::dotProduct(r.dir, u), d = QVector3D::dotProduct(r.dir, w0), e = QVector3D::dotProduct(u, w0);
-        const float denom = 1.f - b * b;
-        if (std::abs(denom) < 1e-5f)
+        if (!axisUsable(view, axis))
             continue;
-        const float s = (b * e - d) / denom;
-        if (s < 0.f)
+        QPointF a, b;
+        if (!cam.project(c + kAxisDirs[axis] * (L * 0.1f), a) || !cam.project(c + kAxisDirs[axis] * L, b))
             continue;
-        const float t = std::clamp((e - b * d) / denom, 0.f, L);
-        const float dist = ((r.origin + r.dir * s) - (c + u * t)).length();
-        if (dist < bestD)
+        const float distance = pointSegmentDistance(p, a, b);
+        if (distance < bestDistance)
         {
-            bestD = dist;
-            best = i;
+            bestDistance = distance;
+            best = axis;
         }
     }
-    return best;
+    if (best >= 0)
+        return best;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        if (!planeUsable(view, axis))
+            continue;
+        QVector3D hit, u, v;
+        if (!planeHit(vp, p, c, kAxisDirs[axis], hit))
+            continue;
+        gizmoPlaneBasis(axis, u, v);
+        const QVector3D local = (hit - c) / L;
+        if (insidePlaneHandle(m_gizmoMode == GizmoMode::Scale, QVector3D::dotProduct(local, u), QVector3D::dotProduct(local, v)))
+            return kPlaneHandle + axis;
+    }
+    return -1;
+}
+
+void SelectTool::setGizmoMode(GizmoMode mode)
+{
+    if (m_gizmoMode == mode)
+        return;
+    m_gizmoMode = mode;
+    m_handleHover = -1;
+    for (Viewport* v : m_ctx->viewports())
+        v->update();
 }
 
 void SelectTool::captureBefore()
 {
     m_before.clear();
     for (ObjectId id : m_ctx->doc()->selectionList())
-        if (const MapObject *o = m_ctx->doc()->find(id))
+        if (const MapObject* o = m_ctx->doc()->find(id))
             m_before.push_back(*o);
 }
 
@@ -368,15 +560,15 @@ void SelectTool::cancelDrag()
     m_mode = Mode::None;
     m_moved = false;
     m_before.clear();
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void SelectTool::beginMove(Viewport *vp, const QPointF &p)
+void SelectTool::beginMove(Viewport* vp, const QPointF& p)
 {
-    MapDocument *doc = m_ctx->doc();
+    MapDocument* doc = m_ctx->doc();
     captureBefore();
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     const float planeVal = vp->isOrtho() ? 0.f : doc->selectionBounds().center().z();
     if (!vp->planePoint(p, vp->isOrtho() ? cam.axisD() : 2, planeVal, m_startPt))
         return;
@@ -384,17 +576,23 @@ void SelectTool::beginMove(Viewport *vp, const QPointF &p)
     m_vp = vp;
 }
 
-void SelectTool::applyDelta(const QVector3D &delta)
+void SelectTool::applyGizmoMove(const QVector3D& delta)
+{
+    m_gizmoOffset = delta;
+    applyDelta(delta);
+}
+
+void SelectTool::applyDelta(const QVector3D& delta)
 {
     QVector<MapObject> after = m_before;
-    for (MapObject &o : after)
+    for (MapObject& o : after)
         o.origin += delta;
     m_ctx->doc()->previewReplace(after);
 }
 
-void SelectTool::applyResize(Viewport *vp, const QPointF &p)
+void SelectTool::applyResize(Viewport* vp, const QPointF& p)
 {
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     const int h = cam.axisH(), v = cam.axisV();
     QVector3D cur;
     if (!vp->planePoint(p, cam.axisD(), 0.f, cur))
@@ -416,14 +614,14 @@ void SelectTool::applyResize(Viewport *vp, const QPointF &p)
     edit(v, hy);
 
     QVector<MapObject> after = m_before;
-    for (MapObject &o : after)
+    for (MapObject& o : after)
     {
         if (!hasHandles(o))
             continue;
         if (!o.solid)
         {
-            const ClassDef *def = m_ctx->registry()->resolved(o.classname);
-            float factors[2] = {1.f, 1.f};
+            const ClassDef* def = m_ctx->registry()->resolved(o.classname);
+            float factors[2] = { 1.f, 1.f };
             for (int i = 0; i < 2; ++i)
             {
                 const int axis = i == 0 ? h : v;
@@ -434,7 +632,7 @@ void SelectTool::applyResize(Viewport *vp, const QPointF &p)
                 o.origin[axis] = nb.mn[axis] + (o.origin[axis] - m_startBounds.mn[axis]) / oldS * newS;
                 factors[i] = newS / oldS;
             }
-            const PropertyDef *prop = scaleProperty(def);
+            const PropertyDef* prop = scaleProperty(def);
             if (prop && prop->type == PropType::Float)
             {
                 // a single number can't stretch one axis: use the larger change
@@ -451,7 +649,7 @@ void SelectTool::applyResize(Viewport *vp, const QPointF &p)
             continue;
         }
         AABB b = o.worldBounds();
-        for (int axis : {h, v})
+        for (int axis : { h, v })
         {
             const float oldS = m_startBounds.mx[axis] - m_startBounds.mn[axis];
             if (oldS < 1e-4f)
@@ -476,49 +674,77 @@ float SelectTool::axisScaleFactor(float delta) const
     // Keep solids' size on the grid along the scaled axis (the largest one for uniform scale);
     // point entities alone snap to 0.1 steps.
     AABB solids;
-    for (const MapObject &o : m_before)
+    for (const MapObject& o : m_before)
         if (o.solid)
             solids.expand(o.worldBounds());
     if (solids.valid())
     {
         const QVector3D size = solids.size();
-        const float s = m_axis < 3 ? size[m_axis] : std::max({size.x(), size.y(), size.z()});
+        float s = std::max({ size.x(), size.y(), size.z() });
+        if (m_axis < 3)
+            s = size[m_axis];
+        else if (m_axis >= kPlaneHandle)
+            s = std::max(size[(m_axis - kPlaneHandle + 1) % 3], size[(m_axis - kPlaneHandle + 2) % 3]);
         if (s > 1e-3f)
             return std::max(float(m_ctx->gridSize()), m_ctx->snap(s * factor)) / s;
     }
     return std::max(0.1f, std::round(factor * 10.f) / 10.f);
 }
 
-void SelectTool::applyScale(float factor)
+QVector3D SelectTool::scaleVector(float factor) const
 {
-    m_scaleFactor = factor;
     QVector3D s(factor, factor, factor);
     if (m_axis < 3)
     {
         s = QVector3D(1, 1, 1);
         s[m_axis] = factor;
     }
+    else if (m_axis >= kPlaneHandle)
+    {
+        s[m_axis - kPlaneHandle] = 1.f;
+    }
+    return s;
+}
+
+void SelectTool::applyScale(float factor)
+{
+    m_scaleFactor = factor;
+    const QVector3D s = scaleVector(factor);
     QMatrix4x4 m;
     m.translate(m_gizmoCenter);
     m.scale(s);
     m.translate(-m_gizmoCenter);
     QVector<MapObject> after = m_before;
-    for (MapObject &o : after)
+    for (MapObject& o : after)
     {
         o.transformWorld(m);
-        if (!o.solid)
-            scalePointEntity(o, o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname), m_axis, factor);
+        if (o.solid)
+            continue;
+        const ClassDef* def = o.classname.isEmpty() ? nullptr : m_ctx->registry()->resolved(o.classname);
+        const PropertyDef* prop = scaleProperty(def);
+        if (!prop)
+            continue;
+        if (m_axis < 3 || m_axis == kUniformHandle || prop->type == PropType::Float)
+        {
+            // a single number scales once, whatever the handle
+            scalePointEntity(o, def, m_axis < 3 ? m_axis : kUniformHandle, factor);
+            continue;
+        }
+        for (int axis = 0; axis < 3; ++axis)
+            if (s[axis] != 1.f)
+                scalePointEntity(o, def, axis, factor);
     }
     m_ctx->doc()->previewReplace(after);
 }
 
-void SelectTool::applyRotation(const QVector3D &axis, float radians)
+void SelectTool::applyRotation(const QVector3D& axis, float radians)
 {
     if (m_ctx->snapEnabled())
     {
         constexpr float increment = 15.f * kPi / 180.f;
         radians = std::round(radians / increment) * increment;
     }
+    m_rotationApplied = radians;
     QMatrix4x4 m;
     m.translate(m_gizmoCenter);
     m.rotate(radians * 180.f / kPi, axis);
@@ -526,7 +752,7 @@ void SelectTool::applyRotation(const QVector3D &axis, float radians)
     QVector<MapObject> after = m_before;
     if (std::abs(radians) > 1e-6f)
     {
-        for (MapObject &o : after)
+        for (MapObject& o : after)
         {
             o.transformWorld(m);
             if (!o.solid)
@@ -536,18 +762,17 @@ void SelectTool::applyRotation(const QVector3D &axis, float radians)
     m_ctx->doc()->previewReplace(after);
 }
 
-void SelectTool::mousePress(Viewport *vp, QMouseEvent *e)
+void SelectTool::mousePress(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
     const int toolbarButton = hitGizmoToolbar(vp, e->position());
     if (toolbarButton >= 0)
     {
-        m_gizmoMode = static_cast<GizmoMode>(toolbarButton);
-        vp->update();
+        setGizmoMode(static_cast<GizmoMode>(toolbarButton));
         return;
     }
-    MapDocument *doc = m_ctx->doc();
+    MapDocument* doc = m_ctx->doc();
     m_press = m_cur = e->pos();
     m_moved = false;
     m_mode = Mode::None;
@@ -579,21 +804,71 @@ void SelectTool::mousePress(Viewport *vp, QMouseEvent *e)
     }
     else
     {
-        const int axis = hitGizmo(vp, e->position());
-        if (axis >= 0)
+        const int handle = hitGizmo(vp, e->position());
+        if (handle >= 0)
         {
-            m_axis = axis;
+            const Camera& cam = vp->camera();
+            m_axis = handle;
             m_gizmoCenter = doc->selectionBounds().center();
+            m_gizmoOffset = QVector3D();
             m_scaleFactor = 1.f;
+            m_rotationApplied = 0.f;
+            m_rotationAccumulated = 0.f;
+            const QVector3D view = viewDirection(cam, m_gizmoCenter);
             if (m_gizmoMode == GizmoMode::Rotate)
             {
-                if (!rotationVector(vp, e->position(), m_gizmoCenter, axis, m_rotationStart))
-                    return;
-                m_rotationAccumulated = 0.f;
+                m_dragNormal = handle == kScreenRing ? -view : kAxisDirs[handle];
+                m_rotationScreen = std::abs(QVector3D::dotProduct(m_dragNormal, view)) < 0.3f;
+                if (m_rotationScreen)
+                {
+                    // Grab the ring point nearest the cursor and turn drags along its screen tangent into angle.
+                    const float L = gizmoLength(vp, m_gizmoCenter) * (handle == kScreenRing ? kScreenRingScale : 1.f);
+                    QVector3D u, v, grab;
+                    ringBasis(cam, m_gizmoCenter, handle, u, v);
+                    float nearest = std::numeric_limits<float>::max();
+                    for (int segment = 0; segment < kRingSegments; ++segment)
+                    {
+                        const float angle = 2.f * kPi * segment / kRingSegments;
+                        const QVector3D point = m_gizmoCenter + (u * std::cos(angle) + v * std::sin(angle)) * L;
+                        QPointF s;
+                        if (!cam.project(point, s))
+                            continue;
+                        const float d = float(std::hypot(s.x() - e->position().x(), s.y() - e->position().y()));
+                        if (d < nearest)
+                        {
+                            nearest = d;
+                            grab = point;
+                        }
+                    }
+                    const QVector3D tangent = QVector3D::crossProduct(m_dragNormal, grab - m_gizmoCenter).normalized();
+                    QPointF a, b;
+                    if (nearest == std::numeric_limits<float>::max() || !cam.project(grab, a) || !cam.project(grab + tangent * (L * 0.2f), b))
+                        return;
+                    const QPointF screenTangent = b - a;
+                    const qreal length = std::hypot(screenTangent.x(), screenTangent.y());
+                    if (length < 1e-3)
+                        return;
+                    m_rotationTangent = screenTangent / length;
+                    m_rotationPixels = std::max(1.f, L / cam.unitsPerPixel(m_gizmoCenter));
+                    m_rotationRef = (grab - m_gizmoCenter).normalized();
+                }
+                else
+                {
+                    if (!rotationVector(vp, e->position(), m_gizmoCenter, m_dragNormal, m_rotationStart))
+                        return;
+                    m_rotationRef = m_rotationStart;
+                }
             }
-            else if (axis != kUniformHandle && !axisParam(vp, e->position(), m_gizmoCenter, axis, m_axisStart))
+            else if (handle < 3)
             {
-                return;
+                if (!axisParam(vp, e->position(), m_gizmoCenter, handle, m_axisStart))
+                    return;
+            }
+            else if (handle >= kPlaneHandle || m_gizmoMode == GizmoMode::Move)
+            {
+                m_dragNormal = handle >= kPlaneHandle ? kAxisDirs[handle - kPlaneHandle] : view;
+                if (!planeHit(vp, e->position(), m_gizmoCenter, m_dragNormal, m_planeStart))
+                    return;
             }
             captureBefore();
             m_mode = Mode::Gizmo;
@@ -617,7 +892,7 @@ void SelectTool::mousePress(Viewport *vp, QMouseEvent *e)
         }
         else if (!s.contains(id))
         {
-            s = {id};
+            s = { id };
             m_rotateHandles = false;
         }
         else
@@ -633,7 +908,7 @@ void SelectTool::mousePress(Viewport *vp, QMouseEvent *e)
     }
 }
 
-void SelectTool::mouseMove(Viewport *vp, QMouseEvent *e)
+void SelectTool::mouseMove(Viewport* vp, QMouseEvent* e)
 {
     if (!(e->buttons() & Qt::LeftButton) || m_mode == Mode::None)
     {
@@ -653,13 +928,16 @@ void SelectTool::mouseMove(Viewport *vp, QMouseEvent *e)
         }
         else
         {
-            const int hover = hitGizmoToolbar(vp, e->position());
-            if (hover != m_gizmoHover)
+            const int toolbar = hitGizmoToolbar(vp, e->position());
+            const int handle = toolbar < 0 ? hitGizmo(vp, e->position()) : -1;
+            if (toolbar != m_toolbarHover || handle != m_handleHover || vp != m_hoverVp)
             {
-                m_gizmoHover = hover;
+                m_toolbarHover = toolbar;
+                m_handleHover = handle;
+                m_hoverVp = vp;
                 vp->update();
             }
-            if (hover >= 0)
+            if (toolbar >= 0)
                 vp->setCursor(Qt::PointingHandCursor);
             else
                 vp->unsetCursor();
@@ -672,7 +950,7 @@ void SelectTool::mouseMove(Viewport *vp, QMouseEvent *e)
     if (!m_moved && (m_cur - m_press).manhattanLength() < 3)
         return;
     m_moved = true;
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
 
     switch (m_mode)
     {
@@ -690,30 +968,57 @@ void SelectTool::mouseMove(Viewport *vp, QMouseEvent *e)
     {
         if (m_gizmoMode == GizmoMode::Rotate)
         {
-            QVector3D current;
-            if (!rotationVector(vp, e->position(), m_gizmoCenter, m_axis, current))
-                return;
-            m_rotationAccumulated += std::atan2(
-                QVector3D::dotProduct(kAxisDirs[m_axis], QVector3D::crossProduct(m_rotationStart, current)),
-                QVector3D::dotProduct(m_rotationStart, current));
-            m_rotationStart = current;
-            applyRotation(kAxisDirs[m_axis], m_rotationAccumulated);
+            if (m_rotationScreen)
+            {
+                const QPointF drag = e->position() - QPointF(m_press);
+                m_rotationAccumulated = float(QPointF::dotProduct(drag, m_rotationTangent)) / m_rotationPixels;
+            }
+            else
+            {
+                QVector3D current;
+                if (!rotationVector(vp, e->position(), m_gizmoCenter, m_dragNormal, current))
+                    return;
+                m_rotationAccumulated += std::atan2(
+                    QVector3D::dotProduct(m_dragNormal, QVector3D::crossProduct(m_rotationStart, current)),
+                    QVector3D::dotProduct(m_rotationStart, current));
+                m_rotationStart = current;
+            }
+            applyRotation(m_dragNormal, m_rotationAccumulated);
         }
-        else if (m_axis == kUniformHandle)
-        {
-            const QPoint drag = m_cur - m_press;
-            applyScale(axisScaleFactor(float(drag.x() - drag.y()) * cam.unitsPerPixel(m_gizmoCenter)));
-        }
-        else
+        else if (m_axis < 3)
         {
             float t;
             if (!axisParam(vp, e->position(), m_gizmoCenter, m_axis, t))
                 return;
             const float delta = t - m_axisStart;
             if (m_gizmoMode == GizmoMode::Move)
-                applyDelta(kAxisDirs[m_axis] * m_ctx->snap(delta));
+                applyGizmoMove(kAxisDirs[m_axis] * m_ctx->snap(delta));
             else
                 applyScale(axisScaleFactor(delta));
+        }
+        else if (m_axis == kUniformHandle && m_gizmoMode == GizmoMode::Scale)
+        {
+            const QPoint drag = m_cur - m_press;
+            applyScale(axisScaleFactor(float(drag.x() - drag.y()) * cam.unitsPerPixel(m_gizmoCenter)));
+        }
+        else
+        {
+            QVector3D hit;
+            if (!planeHit(vp, e->position(), m_gizmoCenter, m_dragNormal, hit))
+                return;
+            QVector3D delta = hit - m_planeStart;
+            if (m_gizmoMode == GizmoMode::Move)
+            {
+                if (m_axis >= kPlaneHandle)
+                    delta[m_axis - kPlaneHandle] = 0.f;
+                applyGizmoMove(m_ctx->snap(delta));
+            }
+            else
+            {
+                const int normal = m_axis - kPlaneHandle;
+                const QVector3D diagonal = (kAxisDirs[(normal + 1) % 3] + kAxisDirs[(normal + 2) % 3]).normalized();
+                applyScale(axisScaleFactor(QVector3D::dotProduct(delta, diagonal)));
+            }
         }
         break;
     }
@@ -744,11 +1049,11 @@ void SelectTool::mouseMove(Viewport *vp, QMouseEvent *e)
     }
 }
 
-void SelectTool::mouseRelease(Viewport *vp, QMouseEvent *e)
+void SelectTool::mouseRelease(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton || m_mode == Mode::None)
         return;
-    MapDocument *doc = m_ctx->doc();
+    MapDocument* doc = m_ctx->doc();
     const Mode mode = m_mode;
     m_mode = Mode::None; // not busy any more: the commit below may emit signals
     switch (mode)
@@ -761,9 +1066,8 @@ void SelectTool::mouseRelease(Viewport *vp, QMouseEvent *e)
         break;
     case Mode::Gizmo:
         if (m_moved)
-            doc->commitFromPreview(m_before, m_gizmoMode == GizmoMode::Move    ? tr("Move Objects")
-                                             : m_gizmoMode == GizmoMode::Scale ? tr("Scale Objects")
-                                                                               : tr("Rotate Objects"));
+            doc->commitFromPreview(m_before, m_gizmoMode == GizmoMode::Move ? tr("Move Objects") : m_gizmoMode == GizmoMode::Scale ? tr("Scale Objects")
+                                                                                                                                   : tr("Rotate Objects"));
         break;
     case Mode::Rotate2D:
         if (m_moved)
@@ -779,9 +1083,9 @@ void SelectTool::mouseRelease(Viewport *vp, QMouseEvent *e)
         if (m_moved)
         {
             const QRectF r = QRectF(m_press, m_cur).normalized();
-            for (const auto &kvp : doc->objects())
+            for (const auto& kvp : doc->objects())
             {
-                const MapObject &o = kvp.second;
+                const MapObject& o = kvp.second;
                 if (!doc->isVisible(o))
                     continue;
                 const AABB b = o.worldBounds();
@@ -815,9 +1119,9 @@ void SelectTool::mouseRelease(Viewport *vp, QMouseEvent *e)
     vp->update();
 }
 
-void SelectTool::keyPress(Viewport *vp, QKeyEvent *e)
+void SelectTool::keyPress(Viewport* vp, QKeyEvent* e)
 {
-    MapDocument *doc = m_ctx->doc();
+    MapDocument* doc = m_ctx->doc();
     if (e->key() == Qt::Key_Escape)
     {
         if (m_mode != Mode::None)
@@ -826,10 +1130,27 @@ void SelectTool::keyPress(Viewport *vp, QKeyEvent *e)
             doc->clearSelection();
         return;
     }
+    if (m_mode == Mode::None && !vp->isLooking() && !(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier)))
+    {
+        switch (e->key())
+        {
+        case Qt::Key_1:
+            setGizmoMode(GizmoMode::Move);
+            return;
+        case Qt::Key_2:
+            setGizmoMode(GizmoMode::Scale);
+            return;
+        case Qt::Key_3:
+            setGizmoMode(GizmoMode::Rotate);
+            return;
+        default:
+            break;
+        }
+    }
     if (doc->selection().isEmpty() || m_mode != Mode::None)
         return;
 
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     const float g = float(std::max(1, m_ctx->gridSize()));
     QVector3D d;
     switch (e->key())
@@ -857,7 +1178,7 @@ void SelectTool::keyPress(Viewport *vp, QKeyEvent *e)
     }
     QVector<MapObject> after;
     for (ObjectId id : doc->selectionList())
-        if (const MapObject *o = doc->find(id))
+        if (const MapObject* o = doc->find(id))
         {
             MapObject c = *o;
             c.origin += d;
@@ -866,7 +1187,7 @@ void SelectTool::keyPress(Viewport *vp, QKeyEvent *e)
     doc->modify(after, tr("Nudge Objects"), "nudge");
 }
 
-void SelectTool::draw(Viewport *vp, Batch &b)
+void SelectTool::draw(Viewport* vp, Batch& b)
 {
     if (vp->isOrtho())
     {
@@ -892,93 +1213,181 @@ void SelectTool::draw(Viewport *vp, Batch &b)
     }
     else if (!m_ctx->doc()->selection().isEmpty())
     {
-        const QVector3D c = m_mode == Mode::Gizmo ? m_gizmoCenter : m_ctx->doc()->selectionBounds().center();
-        const float L = gizmoLength(vp, c);
-        if (m_gizmoMode == GizmoMode::Scale)
-        {
-            const float k = L * 0.09f;
-            const bool active = m_mode == Mode::Gizmo && m_axis == kUniformHandle;
-            b.solidBox(AABB(c - QVector3D(k, k, k), c + QVector3D(k, k, k)), active ? QColor(255, 235, 90) : QColor(225, 228, 235), true);
-        }
-        for (int i = 0; i < 3; ++i)
-        {
-            QColor col = kAxisColors[i];
-            if ((m_mode == Mode::Gizmo && m_axis == i))
-                col = QColor(255, 235, 90);
-            if (m_gizmoMode == GizmoMode::Rotate)
-            {
-                QVector3D u, v;
-                gizmoPlaneBasis(i, u, v);
-                QVector3D previous = c + u * L;
-                for (int segment = 1; segment <= 48; ++segment)
-                {
-                    const float angle = 2.f * kPi * segment / 48.f;
-                    const QVector3D current = c + (u * std::cos(angle) + v * std::sin(angle)) * L;
-                    b.line(previous, current, col, true);
-                    previous = current;
-                }
-            }
-            else
-            {
-                const QVector3D tip = c + kAxisDirs[i] * L;
-                if (m_gizmoMode == GizmoMode::Scale)
-                {
-                    b.line(c, tip, col, true);
-                    const float k = L * 0.07f;
-                    b.solidBox(AABB(tip - QVector3D(k, k, k), tip + QVector3D(k, k, k)), col, true);
-                }
-                else
-                {
-                    QVector3D u, v;
-                    gizmoPlaneBasis(i, u, v);
-                    const float headLength = L * 0.18f;
-                    const float headRadius = L * 0.075f;
-                    const QVector3D base = tip - kAxisDirs[i] * headLength;
-                    b.line(c, base, col, true);
-                    for (int segment = 0; segment < 8; ++segment)
-                    {
-                        const float a0 = 2.f * kPi * segment / 8.f;
-                        const float a1 = 2.f * kPi * (segment + 1) / 8.f;
-                        const QVector3D p0 = base + (u * std::cos(a0) + v * std::sin(a0)) * headRadius;
-                        const QVector3D p1 = base + (u * std::cos(a1) + v * std::sin(a1)) * headRadius;
-                        b.tri(tip, p0, p1, col, true);
-                    }
-                }
-            }
-        }
+        drawGizmo(vp, b);
     }
 }
 
-void SelectTool::paintOverlay(Viewport *vp, QPainter &p)
+void SelectTool::drawGizmo(Viewport* vp, Batch& b)
+{
+    const Camera& cam = vp->camera();
+    const QVector3D c = gizmoDisplayCenter();
+    const float L = gizmoLength(vp, c);
+    const QVector3D view = viewDirection(cam, c);
+    const bool dragging = m_mode == Mode::Gizmo;
+    const int hot = dragging ? m_axis : (m_hoverVp == vp ? m_handleHover : -1);
+    auto colorFor = [&](int handle, const QColor& base)
+    { return handle == hot ? kHighlight : base; };
+
+    if (m_gizmoMode == GizmoMode::Rotate)
+    {
+        // pass 0: far halves only, 1: near halves only, 2: whole ring
+        auto ring = [&](int handle, float radius, const QColor& col, float width, int pass)
+        {
+            QVector3D u, v;
+            ringBasis(cam, c, handle, u, v);
+            QVector3D previous = c + u * radius;
+            for (int segment = 1; segment <= kRingSegments; ++segment)
+            {
+                const float angle = 2.f * kPi * segment / kRingSegments;
+                const QVector3D current = c + (u * std::cos(angle) + v * std::sin(angle)) * radius;
+                const bool near = QVector3D::dotProduct((previous + current) * 0.5f - c, view) <= 0.f;
+                if (pass == 2 || near == (pass == 1))
+                    strip(b, cam, previous, current, width, pass == 0 ? withAlpha(col, 80) : col);
+                previous = current;
+            }
+        };
+        if (dragging)
+        {
+            // Only the grabbed ring, with the swept angle filled in.
+            const float radius = L * (m_axis == kScreenRing ? kScreenRingScale : 1.f);
+            const QVector3D side = QVector3D::crossProduct(m_dragNormal, m_rotationRef);
+            const int steps = std::clamp(int(std::abs(m_rotationApplied) / (2.f * kPi) * kRingSegments) + 1, 1, kRingSegments * 4);
+            QVector3D previous = c + m_rotationRef * radius;
+            for (int i = 1; i <= steps; ++i)
+            {
+                const float angle = m_rotationApplied * i / steps;
+                const QVector3D current = c + (m_rotationRef * std::cos(angle) + side * std::sin(angle)) * radius;
+                b.tri(c, previous, current, QColor(255, 235, 90, 55), true);
+                previous = current;
+            }
+            ring(m_axis, radius, kHighlight, 3.f, 2);
+            strip(b, cam, c, c + m_rotationRef * radius, 1.5f, QColor(235, 238, 245, 170));
+            strip(b, cam, c, previous, 2.f, kHighlight);
+            disc(b, cam, c, cam.unitsPerPixel(c) * 3.f, kHighlight);
+            return;
+        }
+        ring(kScreenRing, L * kScreenRingScale, colorFor(kScreenRing, QColor(220, 224, 232, 190)), 2.f, 2);
+        for (int pass = 0; pass < 2; ++pass)
+            for (int axis = 0; axis < 3; ++axis)
+                ring(axis, L, colorFor(axis, kAxisColors[axis]), 3.f, pass);
+        disc(b, cam, c, cam.unitsPerPixel(c) * 3.f, QColor(235, 238, 245, 200));
+        return;
+    }
+
+    const bool scale = m_gizmoMode == GizmoMode::Scale;
+    if (dragging && m_axis < 3 && !scale)
+        b.line(m_gizmoCenter - kAxisDirs[m_axis] * (L * 60.f), m_gizmoCenter + kAxisDirs[m_axis] * (L * 60.f),
+            withAlpha(kAxisColors[m_axis], 110), true);
+
+    // two-axis handles
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        if (!planeUsable(view, axis))
+            continue;
+        const int handle = kPlaneHandle + axis;
+        QVector3D u, v;
+        gizmoPlaneBasis(axis, u, v);
+        const QColor uColor = colorFor(handle, kAxisColors[(axis + 1) % 3]);
+        const QColor vColor = colorFor(handle, kAxisColors[(axis + 2) % 3]);
+        const QColor fill = handle == hot ? QColor(255, 235, 90, 140) : QColor(235, 238, 245, 50);
+        if (scale)
+        {
+            const QVector3D ui = c + u * (kScalePlaneLo * L), uo = c + u * (kScalePlaneHi * L);
+            const QVector3D vi = c + v * (kScalePlaneLo * L), vo = c + v * (kScalePlaneHi * L);
+            b.quad(ui, uo, vo, vi, fill, true, 1.f);
+            const QVector3D mid = (uo + vo) * 0.5f;
+            strip(b, cam, uo, mid, 2.f, uColor);
+            strip(b, cam, mid, vo, 2.f, vColor);
+        }
+        else
+        {
+            const QVector3D p00 = c + (u * kPlaneLo + v * kPlaneLo) * L, p10 = c + (u * kPlaneHi + v * kPlaneLo) * L;
+            const QVector3D p11 = c + (u * kPlaneHi + v * kPlaneHi) * L, p01 = c + (u * kPlaneLo + v * kPlaneHi) * L;
+            b.quad(p00, p10, p11, p01, fill, true, 1.f);
+            strip(b, cam, p01, p11, 2.f, uColor);
+            strip(b, cam, p10, p11, 2.f, vColor);
+        }
+    }
+
+    // axes, farthest first
+    int order[3] = { 0, 1, 2 };
+    std::sort(order, order + 3, [&](int a, int z)
+        { return QVector3D::dotProduct(kAxisDirs[a], view) > QVector3D::dotProduct(kAxisDirs[z], view); });
+    GizmoMesh mesh{ cam, {} };
+    for (int axis : order)
+    {
+        if (!axisUsable(view, axis))
+            continue;
+        const QColor col = colorFor(axis, kAxisColors[axis]);
+        const QVector3D dir = kAxisDirs[axis];
+        const QVector3D tip = c + dir * L;
+        const QVector3D start = c + dir * (L * 0.1f);
+        if (scale)
+        {
+            const float half = L * 0.06f;
+            strip(b, cam, start, tip - dir * half, 3.f, col);
+            mesh.cube(tip, half, col);
+        }
+        else
+        {
+            const QVector3D base = tip - dir * (L * 0.24f);
+            strip(b, cam, start, base, 3.f, col);
+            mesh.cone(base, tip, L * 0.075f, col);
+        }
+        mesh.flush(b);
+    }
+
+    // centre
+    const float px = cam.unitsPerPixel(c);
+    if (scale)
+    {
+        mesh.cube(c, L * 0.075f, colorFor(kUniformHandle, QColor(225, 228, 235)));
+        mesh.flush(b);
+    }
+    else
+    {
+        disc(b, cam, c, px * 7.5f, QColor(17, 20, 27, 200));
+        disc(b, cam, c, px * 6.f, colorFor(kUniformHandle, QColor(225, 228, 235)));
+    }
+}
+
+void SelectTool::paintOverlay(Viewport* vp, QPainter& p)
 {
     if (!vp->isOrtho())
     {
         const QRectF first = gizmoToolbarButtonRect(vp, 0);
         const QRectF last = gizmoToolbarButtonRect(vp, 2);
         const QRectF toolbar = QRectF(first.left() - 4.0, first.top() - 4.0,
-                                      last.right() - first.left() + 8.0,
-                                      first.height() + 8.0);
+            last.right() - first.left() + 8.0,
+            first.height() + 8.0);
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(QColor(58, 65, 80, 220), 1.0));
         p.setBrush(QColor(17, 20, 27, 228));
         p.drawRoundedRect(toolbar, 6.0, 6.0);
 
-        const QString icons[] = {QStringLiteral("move"), QStringLiteral("scale"), QStringLiteral("rotate")};
+        const QString icons[] = { QStringLiteral("move"), QStringLiteral("scale"), QStringLiteral("rotate") };
         for (int i = 0; i < 3; ++i)
         {
             const bool active = int(m_gizmoMode) == i;
-            const bool hovered = m_gizmoHover == i;
+            const bool hovered = m_toolbarHover == i;
             const QRectF button = gizmoToolbarButtonRect(vp, i);
             p.setPen(active ? QPen(QColor(245, 181, 74), 1.0)
                             : QPen(QColor(58, 65, 80, hovered ? 230 : 150), 1.0));
-            p.setBrush(active    ? QColor(70, 54, 24, 235)
-                       : hovered ? QColor(29, 34, 44, 235)
-                                 : QColor(22, 26, 34, 215));
+            p.setBrush(active ? QColor(70, 54, 24, 235)
+                    : hovered ? QColor(29, 34, 44, 235)
+                              : QColor(22, 26, 34, 215));
             p.drawRoundedRect(button, 3.0, 3.0);
             constexpr qreal iconSize = 18.0;
             kes::style::paintIcon(p, QRectF(button.center() - QPointF(iconSize, iconSize) / 2, QSizeF(iconSize, iconSize)),
-                                  icons[i], active ? QColor(255, 226, 170) : QColor(223, 226, 232));
+                icons[i], active ? QColor(255, 226, 170) : QColor(223, 226, 232));
+            static const char* const keys[] = { "1", "2", "3" };
+            QFont font = p.font();
+            font.setPointSizeF(6.5);
+            font.setBold(true);
+            p.setFont(font);
+            p.setPen(active ? QColor(255, 226, 170, 200) : QColor(150, 156, 168, 200));
+            p.drawText(button.adjusted(0, 0, -2, 0), Qt::AlignRight | Qt::AlignBottom, QLatin1String(keys[i]));
         }
         p.restore();
     }
@@ -990,13 +1399,24 @@ void SelectTool::paintOverlay(Viewport *vp, QPainter &p)
         {
             const QVector3D s = b.size();
             const QString text = m_mode == Mode::Rotate2D
-                                     ? tr("Rotating")
-                                     : QString("%1 x %2 x %3").arg(s.x(), 0, 'g', 5).arg(s.y(), 0, 'g', 5).arg(s.z(), 0, 'g', 5);
+                ? tr("Rotating")
+                : QString("%1 x %2 x %3").arg(s.x(), 0, 'g', 5).arg(s.y(), 0, 'g', 5).arg(s.z(), 0, 'g', 5);
             drawLabel(p, QPointF(m_cur) + QPointF(14, 14), text);
         }
     }
-    if (vp == m_vp && m_moved && m_mode == Mode::Gizmo && m_gizmoMode == GizmoMode::Scale)
-        drawLabel(p, QPointF(m_cur) + QPointF(14, 14), QString("x%1").arg(double(m_scaleFactor), 0, 'f', 2));
+    if (vp == m_vp && m_moved && m_mode == Mode::Gizmo)
+    {
+        QString text;
+        if (m_gizmoMode == GizmoMode::Scale)
+            text = QString("x%1").arg(double(m_scaleFactor), 0, 'f', 2);
+        else if (m_gizmoMode == GizmoMode::Rotate)
+            text = QString("%1").arg(double(m_rotationApplied * 180.f / kPi), 0, 'f', 1) + QChar(0x00B0);
+        else if (m_axis < 3)
+            text = QString("%1  %2").arg(QChar("XYZ"[m_axis])).arg(double(m_gizmoOffset[m_axis]), 0, 'g', 6);
+        else
+            text = QString("%1, %2, %3").arg(double(m_gizmoOffset.x()), 0, 'g', 6).arg(double(m_gizmoOffset.y()), 0, 'g', 6).arg(double(m_gizmoOffset.z()), 0, 'g', 6);
+        drawLabel(p, QPointF(m_cur) + QPointF(14, 14), text);
+    }
     if (m_mode == Mode::Marquee && m_moved && vp == m_vp)
     {
         p.setPen(QPen(kOrange, 1, Qt::DashLine));
@@ -1017,11 +1437,11 @@ AABB BlockTool::ghost() const
     return b;
 }
 
-void BlockTool::mousePress(Viewport *vp, QMouseEvent *e)
+void BlockTool::mousePress(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     QVector3D w;
     if (vp->isOrtho())
     {
@@ -1059,7 +1479,7 @@ void BlockTool::mousePress(Viewport *vp, QMouseEvent *e)
     vp->update();
 }
 
-void BlockTool::mouseMove(Viewport *vp, QMouseEvent *e)
+void BlockTool::mouseMove(Viewport* vp, QMouseEvent* e)
 {
     if (!m_active || vp != m_vp)
         return;
@@ -1067,12 +1487,12 @@ void BlockTool::mouseMove(Viewport *vp, QMouseEvent *e)
     if (vp->planePoint(e->position(), m_d, m_depthMin, w))
     {
         m_b = m_ctx->snap(w);
-        for (Viewport *v : m_ctx->viewports())
+        for (Viewport* v : m_ctx->viewports())
             v->update();
     }
 }
 
-void BlockTool::mouseRelease(Viewport *vp, QMouseEvent *e)
+void BlockTool::mouseRelease(Viewport* vp, QMouseEvent* e)
 {
     if (!m_active || e->button() != Qt::LeftButton)
         return;
@@ -1080,7 +1500,7 @@ void BlockTool::mouseRelease(Viewport *vp, QMouseEvent *e)
     const AABB g = ghost();
     if (g.size()[m_h] < 1.f || g.size()[m_v] < 1.f)
     {
-        for (Viewport *v : m_ctx->viewports())
+        for (Viewport* v : m_ctx->viewports())
             v->update();
         return;
     }
@@ -1094,17 +1514,17 @@ void BlockTool::mouseRelease(Viewport *vp, QMouseEvent *e)
         return;
     }
     QVector<MapObject> objs;
-    for (const Brush &b : brushes)
+    for (const Brush& b : brushes)
     {
         MapObject o;
         o.solid = true;
-        o.setWorldBrushes({b});
+        o.setWorldBrushes({ b });
         objs.push_back(o);
     }
     m_ctx->doc()->addObjects(objs, tr("Create %1").arg(Primitives::name(m_params.kind)));
 }
 
-void BlockTool::keyPress(Viewport *vp, QKeyEvent *e)
+void BlockTool::keyPress(Viewport* vp, QKeyEvent* e)
 {
     if (e->key() == Qt::Key_Escape && m_active)
     {
@@ -1113,7 +1533,7 @@ void BlockTool::keyPress(Viewport *vp, QKeyEvent *e)
     }
 }
 
-void BlockTool::draw(Viewport *, Batch &b)
+void BlockTool::draw(Viewport*, Batch& b)
 {
     if (!m_active)
         return;
@@ -1127,14 +1547,14 @@ void BlockTool::draw(Viewport *, Batch &b)
         return;
     }
     b.wireBox(g, QColor(kOrange.red(), kOrange.green(), kOrange.blue(), 70), true);
-    for (const Brush &br : brushes)
+    for (const Brush& br : brushes)
     {
         b.brushFaces(br, QColor(kOrange.red(), kOrange.green(), kOrange.blue(), 45), true);
         b.brushEdges(br, kOrange, true);
     }
 }
 
-void BlockTool::paintOverlay(Viewport *vp, QPainter &p)
+void BlockTool::paintOverlay(Viewport* vp, QPainter& p)
 {
     if (!m_active || vp != m_vp)
         return;
@@ -1146,50 +1566,50 @@ void BlockTool::paintOverlay(Viewport *vp, QPainter &p)
     drawLabel(p, at + QPointF(10, 6), QString("%1  %2 x %3 x %4").arg(Primitives::name(m_params.kind)).arg(s.x()).arg(s.y()).arg(s.z()));
 }
 
-QWidget *BlockTool::createOptionsPanel(QWidget *parent)
+QWidget* BlockTool::createOptionsPanel(QWidget* parent)
 {
-    auto *w = new QWidget(parent);
-    auto *f = new QFormLayout(w);
+    auto* w = new QWidget(parent);
+    auto* f = new QFormLayout(w);
     f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
-    auto *shape = new QComboBox(w);
-    for (Primitives::Kind k : {Primitives::Kind::Block, Primitives::Kind::Wedge, Primitives::Kind::Cylinder,
-                               Primitives::Kind::Spike, Primitives::Kind::Sphere, Primitives::Kind::Arch, Primitives::Kind::Stairs})
+    auto* shape = new QComboBox(w);
+    for (Primitives::Kind k : { Primitives::Kind::Block, Primitives::Kind::Wedge, Primitives::Kind::Cylinder,
+             Primitives::Kind::Spike, Primitives::Kind::Sphere, Primitives::Kind::Arch, Primitives::Kind::Stairs })
         shape->addItem(Primitives::name(k), int(k));
     f->addRow(tr("Primitive"), shape);
 
-    auto *sides = new QSpinBox(w);
+    auto* sides = new QSpinBox(w);
     sides->setRange(3, 64);
     sides->setValue(m_params.sides);
     f->addRow(tr("Sides"), sides);
 
-    auto *arc = new QDoubleSpinBox(w);
+    auto* arc = new QDoubleSpinBox(w);
     arc->setRange(1, 360);
     arc->setValue(m_params.archDegrees);
     arc->setSuffix(QStringLiteral("°"));
     f->addRow(tr("Arc"), arc);
 
-    auto *start = new QDoubleSpinBox(w);
+    auto* start = new QDoubleSpinBox(w);
     start->setRange(-360, 360);
     start->setValue(m_params.archStart);
     start->setSuffix(QStringLiteral("°"));
     f->addRow(tr("Start angle"), start);
 
-    auto *wall = new QDoubleSpinBox(w);
+    auto* wall = new QDoubleSpinBox(w);
     wall->setRange(1, 4096);
     wall->setValue(m_params.wallWidth);
     f->addRow(tr("Wall width"), wall);
 
-    auto *steps = new QSpinBox(w);
+    auto* steps = new QSpinBox(w);
     steps->setRange(1, 256);
     steps->setValue(m_params.steps);
     f->addRow(tr("Steps"), steps);
 
-    auto *dir = new QComboBox(w);
-    dir->addItems({tr("Rising to +Y (north)"), tr("Rising to +X (east)"), tr("Rising to -Y (south)"), tr("Rising to -X (west)")});
+    auto* dir = new QComboBox(w);
+    dir->addItems({ tr("Rising to +Y (north)"), tr("Rising to +X (east)"), tr("Rising to -Y (south)"), tr("Rising to -X (west)") });
     f->addRow(tr("Direction"), dir);
 
-    auto *depth = new QSpinBox(w);
+    auto* depth = new QSpinBox(w);
     depth->setRange(1, 65536);
     depth->setValue(m_height);
     depth->setToolTip(tr("Height used when nothing is selected, and for blocks drawn in the 3D view."));
@@ -1199,7 +1619,7 @@ QWidget *BlockTool::createOptionsPanel(QWidget *parent)
     {
         const auto k = Primitives::Kind(shape->currentData().toInt());
         const bool round = k == Primitives::Kind::Cylinder || k == Primitives::Kind::Spike ||
-                           k == Primitives::Kind::Sphere || k == Primitives::Kind::Arch;
+            k == Primitives::Kind::Sphere || k == Primitives::Kind::Arch;
         f->setRowVisible(sides, round);
         f->setRowVisible(arc, k == Primitives::Kind::Arch);
         f->setRowVisible(start, k == Primitives::Kind::Arch);
@@ -1210,23 +1630,23 @@ QWidget *BlockTool::createOptionsPanel(QWidget *parent)
     refreshRows();
 
     connect(shape, qOverload<int>(&QComboBox::currentIndexChanged), this, [=]
-            {
+        {
         m_params.kind = Primitives::Kind(shape->currentData().toInt());
         refreshRows(); });
     connect(sides, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v)
-            { m_params.sides = v; });
+        { m_params.sides = v; });
     connect(arc, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double v)
-            { m_params.archDegrees = float(v); });
+        { m_params.archDegrees = float(v); });
     connect(start, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double v)
-            { m_params.archStart = float(v); });
+        { m_params.archStart = float(v); });
     connect(wall, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double v)
-            { m_params.wallWidth = float(v); });
+        { m_params.wallWidth = float(v); });
     connect(steps, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v)
-            { m_params.steps = v; });
+        { m_params.steps = v; });
     connect(dir, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int v)
-            { m_params.direction = v; });
+        { m_params.direction = v; });
     connect(depth, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v)
-            { m_height = v; });
+        { m_height = v; });
     return w;
 }
 
@@ -1235,7 +1655,7 @@ namespace
     // Solid classes are placed as a box resting on the clicked point, resized afterwards like any brush.
     constexpr float kSolidEntityBox = 64.f;
 
-    AABB entityPreviewBox(const ClassDef &def, const QVector3D &pt)
+    AABB entityPreviewBox(const ClassDef& def, const QVector3D& pt)
     {
         if (def.kind == ClassKind::Solid)
         {
@@ -1246,11 +1666,11 @@ namespace
     }
 }
 
-void EntityTool::mousePress(Viewport *vp, QMouseEvent *e)
+void EntityTool::mousePress(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
-    const ClassDef *def = m_ctx->registry()->resolved(m_ctx->entityClass());
+    const ClassDef* def = m_ctx->registry()->resolved(m_ctx->entityClass());
     if (!def || def->kind == ClassKind::Base)
     {
         m_ctx->log(tr("Entity tool: pick an entity class in Tool Options first."), LogLevel::Warning);
@@ -1265,7 +1685,7 @@ void EntityTool::mousePress(Viewport *vp, QMouseEvent *e)
     {
         o.solid = true;
         applyClassDefaults(o, *def);
-        o.setWorldBrushes({Brush::box(entityPreviewBox(*def, o.origin), m_ctx->currentMaterial())});
+        o.setWorldBrushes({ Brush::box(entityPreviewBox(*def, o.origin), m_ctx->currentMaterial()) });
     }
     else
     {
@@ -1275,21 +1695,21 @@ void EntityTool::mousePress(Viewport *vp, QMouseEvent *e)
     m_ctx->doc()->addObject(o, tr("Create Entity"));
 }
 
-void EntityTool::mouseMove(Viewport *vp, QMouseEvent *e)
+void EntityTool::mouseMove(Viewport* vp, QMouseEvent* e)
 {
     QVector3D pt;
     m_hover = vp->pickPoint(e->position(), pt);
     if (m_hover)
         m_hoverPt = m_ctx->snap(pt);
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void EntityTool::draw(Viewport *, Batch &b)
+void EntityTool::draw(Viewport*, Batch& b)
 {
     if (!m_hover)
         return;
-    const ClassDef *def = m_ctx->registry()->resolved(m_ctx->entityClass());
+    const ClassDef* def = m_ctx->registry()->resolved(m_ctx->entityClass());
     if (!def || def->kind == ClassKind::Base)
         return;
     const AABB bb = entityPreviewBox(*def, m_hoverPt);
@@ -1299,18 +1719,18 @@ void EntityTool::draw(Viewport *, Batch &b)
     b.solidBox(bb, c, true);
 }
 
-QWidget *EntityTool::createOptionsPanel(QWidget *parent)
+QWidget* EntityTool::createOptionsPanel(QWidget* parent)
 {
-    auto *w = new QWidget(parent);
-    auto *lay = new QVBoxLayout(w);
+    auto* w = new QWidget(parent);
+    auto* lay = new QVBoxLayout(w);
     lay->setContentsMargins(6, 6, 6, 6);
-    auto *filter = new QLineEdit(w);
+    auto* filter = new QLineEdit(w);
     filter->setPlaceholderText(tr("Filter entity classes..."));
     filter->setClearButtonEnabled(true);
-    auto *tree = new QTreeWidget(w);
+    auto* tree = new QTreeWidget(w);
     tree->setHeaderHidden(true);
     tree->setRootIsDecorated(true);
-    auto *desc = new QLabel(w);
+    auto* desc = new QLabel(w);
     desc->setWordWrap(true);
     desc->setMinimumHeight(48);
     lay->addWidget(new QLabel(tr("Entity class"), w));
@@ -1319,9 +1739,9 @@ QWidget *EntityTool::createOptionsPanel(QWidget *parent)
     desc->hide();
 
     constexpr int kClassRole = Qt::UserRole + 1;
-    EditorContext *ctx = m_ctx;
+    EditorContext* ctx = m_ctx;
     auto collapsedGroups = std::make_shared<QSet<QString>>();
-    auto findClassItem = [=](const QString &name) -> QTreeWidgetItem *
+    auto findClassItem = [=](const QString& name) -> QTreeWidgetItem*
     {
         for (QTreeWidgetItemIterator it(tree); *it; ++it)
             if ((*it)->data(0, kClassRole).toString().compare(name, Qt::CaseInsensitive) == 0)
@@ -1345,34 +1765,34 @@ QWidget *EntityTool::createOptionsPanel(QWidget *parent)
         tree->clear();
         const QString f = filter->text().trimmed();
 
-        QVector<const ClassDef *> defs = ctx->registry()->classes(ClassKind::Point);
+        QVector<const ClassDef*> defs = ctx->registry()->classes(ClassKind::Point);
         defs += ctx->registry()->classes(ClassKind::Solid);
-        QVector<QPair<QString, const ClassDef *>> rows;
-        for (const ClassDef *c : defs)
+        QVector<QPair<QString, const ClassDef*>> rows;
+        for (const ClassDef* c : defs)
         {
             if (!f.isEmpty() && !c->name.contains(f, Qt::CaseInsensitive))
                 continue;
-            const ClassDef *r = ctx->registry()->resolved(c->name);
-            rows.push_back({r ? r->group : QString(), c});
+            const ClassDef* r = ctx->registry()->resolved(c->name);
+            rows.push_back({ r ? r->group : QString(), c });
         }
         // Groups first (alphabetically), ungrouped classes last.
-        std::stable_sort(rows.begin(), rows.end(), [](const auto &a, const auto &b)
-                         {
+        std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b)
+            {
             if (a.first.isEmpty() != b.first.isEmpty()) return b.first.isEmpty();
             const int g = a.first.compare(b.first, Qt::CaseInsensitive);
             if (g != 0) return g < 0;
             return a.second->name.compare(b.second->name, Qt::CaseInsensitive) < 0; });
 
-        QHash<QString, QTreeWidgetItem *> groups;
-        std::function<QTreeWidgetItem *(const QString &)> groupItem = [&](const QString &path) -> QTreeWidgetItem *
+        QHash<QString, QTreeWidgetItem*> groups;
+        std::function<QTreeWidgetItem*(const QString&)> groupItem = [&](const QString& path) -> QTreeWidgetItem*
         {
             if (path.isEmpty())
                 return nullptr;
             if (auto it = groups.find(path); it != groups.end())
                 return *it;
             const int slash = path.lastIndexOf('/');
-            QTreeWidgetItem *parent = slash > 0 ? groupItem(path.left(slash)) : nullptr;
-            auto *g = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
+            QTreeWidgetItem* parent = slash > 0 ? groupItem(path.left(slash)) : nullptr;
+            auto* g = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
             g->setText(0, path.mid(slash + 1));
             g->setData(0, Qt::UserRole, path);
             g->setFlags(Qt::ItemIsEnabled);
@@ -1383,14 +1803,14 @@ QWidget *EntityTool::createOptionsPanel(QWidget *parent)
             return g;
         };
 
-        for (const auto &[group, c] : rows)
+        for (const auto& [group, c] : rows)
         {
             QString path;
-            for (const QString &part : group.split('/', Qt::SkipEmptyParts))
+            for (const QString& part : group.split('/', Qt::SkipEmptyParts))
                 path += (path.isEmpty() ? "" : "/") + part.trimmed();
-            QTreeWidgetItem *parent = groupItem(path);
-            auto *it = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
-            const ClassDef *r = ctx->registry()->resolved(c->name);
+            QTreeWidgetItem* parent = groupItem(path);
+            auto* it = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(tree);
+            const ClassDef* r = ctx->registry()->resolved(c->name);
             const QColor colour = r && r->hasColor ? r->color : QColor(80, 160, 255);
             QPixmap pm(12, 12);
             if (c->kind == ClassKind::Solid)
@@ -1413,21 +1833,21 @@ QWidget *EntityTool::createOptionsPanel(QWidget *parent)
         }
         for (auto it = groups.begin(); it != groups.end(); ++it)
             it.value()->setExpanded(!f.isEmpty() || !collapsedGroups->contains(it.key()));
-        if (QTreeWidgetItem *cur = findClassItem(ctx->entityClass()))
+        if (QTreeWidgetItem* cur = findClassItem(ctx->entityClass()))
             tree->setCurrentItem(cur);
     };
     populate();
     connect(filter, &QLineEdit::textChanged, w, populate);
     connect(ctx->registry(), &EntityRegistry::changed, w, populate);
-    connect(tree, &QTreeWidget::currentItemChanged, w, [=](QTreeWidgetItem *item)
-            {
+    connect(tree, &QTreeWidget::currentItemChanged, w, [=](QTreeWidgetItem* item)
+        {
         const QString name = item ? item->data(0, kClassRole).toString() : QString();
         if (name.isEmpty()) return;
         ctx->setEntityClass(name);
         const ClassDef* r = ctx->registry()->resolved(name);
         desc->setText(r ? r->description : QString()); });
     connect(ctx, &EditorContext::entityClassChanged, w, [=]
-            {
+        {
         if (QTreeWidgetItem *it = findClassItem(ctx->entityClass())) tree->setCurrentItem(it); });
     if (ctx->entityClass().isEmpty())
         for (QTreeWidgetItemIterator it(tree); *it; ++it)
@@ -1439,7 +1859,7 @@ QWidget *EntityTool::createOptionsPanel(QWidget *parent)
     return w;
 }
 
-bool ClipTool::plane(Plane &out) const
+bool ClipTool::plane(Plane& out) const
 {
     if (!m_hasLine)
         return false;
@@ -1448,11 +1868,11 @@ bool ClipTool::plane(Plane &out) const
     if (n.lengthSquared() < 1e-6f)
         return false;
     n.normalize();
-    out = {n, QVector3D::dotProduct(n, m_p[0])};
+    out = { n, QVector3D::dotProduct(n, m_p[0]) };
     return true;
 }
 
-void ClipTool::mousePress(Viewport *vp, QMouseEvent *e)
+void ClipTool::mousePress(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
@@ -1461,7 +1881,7 @@ void ClipTool::mousePress(Viewport *vp, QMouseEvent *e)
         m_ctx->log(tr("Clip tool: draw the clipping line in a Top/Front/Side view."), LogLevel::Warning);
         return;
     }
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     if (m_hasLine && m_axis == cam.axisD())
     {
         for (int i = 0; i < 2; ++i)
@@ -1486,7 +1906,7 @@ void ClipTool::mousePress(Viewport *vp, QMouseEvent *e)
     m_vp = vp;
 }
 
-void ClipTool::mouseMove(Viewport *vp, QMouseEvent *e)
+void ClipTool::mouseMove(Viewport* vp, QMouseEvent* e)
 {
     if (m_drag < 0 || vp != m_vp)
         return;
@@ -1496,28 +1916,28 @@ void ClipTool::mouseMove(Viewport *vp, QMouseEvent *e)
     w = m_ctx->snap(w);
     w[m_axis] = 0.f;
     m_p[m_drag] = w;
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void ClipTool::mouseRelease(Viewport *, QMouseEvent *e)
+void ClipTool::mouseRelease(Viewport*, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton || m_drag < 0)
         return;
     m_drag = -1;
     if ((m_p[1] - m_p[0]).length() < 0.5f)
         m_hasLine = false;
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
 void ClipTool::cycleKeep()
 {
-    m_keep = m_keep == MapOps::ClipKeep::Both    ? MapOps::ClipKeep::Front
-             : m_keep == MapOps::ClipKeep::Front ? MapOps::ClipKeep::Back
-                                                 : MapOps::ClipKeep::Both;
+    m_keep = m_keep == MapOps::ClipKeep::Both ? MapOps::ClipKeep::Front
+        : m_keep == MapOps::ClipKeep::Front   ? MapOps::ClipKeep::Back
+                                              : MapOps::ClipKeep::Both;
     emit keepChanged();
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
@@ -1531,11 +1951,11 @@ void ClipTool::apply()
     }
     MapOps::clip(m_ctx, p, m_keep);
     m_hasLine = false;
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void ClipTool::keyPress(Viewport *vp, QKeyEvent *e)
+void ClipTool::keyPress(Viewport* vp, QKeyEvent* e)
 {
     switch (e->key())
     {
@@ -1556,7 +1976,7 @@ void ClipTool::keyPress(Viewport *vp, QKeyEvent *e)
     }
 }
 
-void ClipTool::draw(Viewport *vp, Batch &b)
+void ClipTool::draw(Viewport* vp, Batch& b)
 {
     if (!m_hasLine)
         return;
@@ -1567,10 +1987,10 @@ void ClipTool::draw(Viewport *vp, Batch &b)
         const QColor kept(255, 200, 80), cut(220, 70, 60, 150);
         for (ObjectId id : m_ctx->doc()->selection())
         {
-            const MapObject *o = m_ctx->doc()->find(id);
+            const MapObject* o = m_ctx->doc()->find(id);
             if (!o || !o->solid)
                 continue;
-            for (const Brush &br : o->worldBrushes())
+            for (const Brush& br : o->worldBrushes())
             {
                 Brush front, back;
                 br.split(p, &front, &back);
@@ -1596,38 +2016,38 @@ void ClipTool::draw(Viewport *vp, Batch &b)
     }
 }
 
-void ClipTool::paintOverlay(Viewport *vp, QPainter &p)
+void ClipTool::paintOverlay(Viewport* vp, QPainter& p)
 {
     if (!m_hasLine || !vp->isOrtho())
         return;
-    const QString keep = m_keep == MapOps::ClipKeep::Both    ? tr("both sides")
-                         : m_keep == MapOps::ClipKeep::Front ? tr("front side")
-                                                             : tr("back side");
+    const QString keep = m_keep == MapOps::ClipKeep::Both ? tr("both sides")
+        : m_keep == MapOps::ClipKeep::Front               ? tr("front side")
+                                                          : tr("back side");
     drawLabel(p, QPointF(6, 32), tr("Clip: keep %1  ·  Tab cycles  ·  Enter applies").arg(keep));
 }
 
-QWidget *ClipTool::createOptionsPanel(QWidget *parent)
+QWidget* ClipTool::createOptionsPanel(QWidget* parent)
 {
-    auto *w = new QWidget(parent);
-    auto *lay = new QVBoxLayout(w);
-    auto *group = new QButtonGroup(w);
-    const QString labels[] = {tr("Keep both sides"), tr("Keep front side"), tr("Keep back side")};
+    auto* w = new QWidget(parent);
+    auto* lay = new QVBoxLayout(w);
+    auto* group = new QButtonGroup(w);
+    const QString labels[] = { tr("Keep both sides"), tr("Keep front side"), tr("Keep back side") };
     for (int i = 0; i < 3; ++i)
     {
-        auto *r = new QRadioButton(labels[i], w);
+        auto* r = new QRadioButton(labels[i], w);
         group->addButton(r, i);
         lay->addWidget(r);
     }
     group->button(int(m_keep))->setChecked(true);
-    auto *applyButton = new QPushButton(tr("Clip (Enter)"), w);
+    auto* applyButton = new QPushButton(tr("Clip (Enter)"), w);
     lay->addWidget(applyButton);
     lay->addStretch();
     connect(group, &QButtonGroup::idClicked, this, [this](int id)
-            {
+        {
         m_keep = MapOps::ClipKeep(id);
         for (Viewport *v : m_ctx->viewports()) v->update(); });
     connect(this, &ClipTool::keepChanged, w, [this, group]
-            { group->button(int(m_keep))->setChecked(true); });
+        { group->button(int(m_keep))->setChecked(true); });
     connect(applyButton, &QPushButton::clicked, this, &ClipTool::apply);
     return w;
 }
@@ -1644,32 +2064,32 @@ void VertexTool::cancel()
         m_ctx->doc()->previewReplace(m_before);
     m_dragging = m_moved = false;
     m_before.clear();
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-QVector<VertexTool::VertexRef> VertexTool::verticesAt(Viewport *vp, const QPointF &p) const
+QVector<VertexTool::VertexRef> VertexTool::verticesAt(Viewport* vp, const QPointF& p) const
 {
     QVector<VertexRef> out;
-    const MapDocument *doc = m_ctx->doc();
+    const MapDocument* doc = m_ctx->doc();
     for (ObjectId id : doc->selectionList())
     {
-        const MapObject *o = doc->find(id);
+        const MapObject* o = doc->find(id);
         if (!o || !o->solid || !doc->isVisible(*o))
             continue;
         const QVector<Brush> world = o->worldBrushes();
         for (int bi = 0; bi < world.size(); ++bi)
-            for (const QVector3D &v : world[bi].vertices())
+            for (const QVector3D& v : world[bi].vertices())
             {
                 QPointF s;
                 if (vp->camera().project(v, s) && QLineF(s, p).length() < 7.0)
-                    out.push_back({id, bi, v});
+                    out.push_back({ id, bi, v });
             }
     }
     return out;
 }
 
-void VertexTool::mousePress(Viewport *vp, QMouseEvent *e)
+void VertexTool::mousePress(Viewport* vp, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
@@ -1682,7 +2102,7 @@ void VertexTool::mousePress(Viewport *vp, QMouseEvent *e)
         // Clicking an unselected solid selects it, so the tool is usable without switching back.
         if (const ObjectId id = vp->pickObject(e->position()))
         {
-            const MapObject *o = m_ctx->doc()->find(id);
+            const MapObject* o = m_ctx->doc()->find(id);
             if (o && o->solid && !m_ctx->doc()->selection().contains(id))
             {
                 QSet<ObjectId> s = add ? m_ctx->doc()->selection() : QSet<ObjectId>();
@@ -1690,13 +2110,13 @@ void VertexTool::mousePress(Viewport *vp, QMouseEvent *e)
                 m_ctx->doc()->setSelection(s);
             }
         }
-        for (Viewport *v : m_ctx->viewports())
+        for (Viewport* v : m_ctx->viewports())
             v->update();
         return;
     }
-    auto contains = [this](const VertexRef &r)
+    auto contains = [this](const VertexRef& r)
     {
-        for (const VertexRef &s : m_selected)
+        for (const VertexRef& s : m_selected)
             if (s.id == r.id && s.brush == r.brush && (s.world - r.world).lengthSquared() < 1e-4f)
                 return true;
         return false;
@@ -1705,15 +2125,15 @@ void VertexTool::mousePress(Viewport *vp, QMouseEvent *e)
     if (!add && !allSelected)
         m_selected = hits;
     else if (add)
-        for (const VertexRef &h : hits)
+        for (const VertexRef& h : hits)
             if (!contains(h))
                 m_selected.push_back(h);
 
     m_before.clear();
     for (ObjectId id : m_ctx->doc()->selectionList())
-        if (const MapObject *o = m_ctx->doc()->find(id); o && o->solid)
+        if (const MapObject* o = m_ctx->doc()->find(id); o && o->solid)
             m_before.push_back(*o);
-    const Camera &cam = vp->camera();
+    const Camera& cam = vp->camera();
     m_planeAxis = vp->isOrtho() ? cam.axisD() : 2;
     const float planeValue = vp->isOrtho() ? 0.f : hits.first().world.z();
     if (!vp->planePoint(e->position(), m_planeAxis, planeValue, m_startPt))
@@ -1722,14 +2142,14 @@ void VertexTool::mousePress(Viewport *vp, QMouseEvent *e)
     m_moved = false;
     m_vp = vp;
     m_press = e->pos();
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void VertexTool::applyOffset(const QVector3D &offset)
+void VertexTool::applyOffset(const QVector3D& offset)
 {
     QVector<MapObject> after = m_before;
-    for (MapObject &o : after)
+    for (MapObject& o : after)
     {
         QVector<Brush> world = o.worldBrushes();
         bool changed = false;
@@ -1737,8 +2157,8 @@ void VertexTool::applyOffset(const QVector3D &offset)
         {
             QVector<QVector3D> pts = world[bi].vertices();
             bool moved = false;
-            for (QVector3D &p : pts)
-                for (const VertexRef &r : m_selected)
+            for (QVector3D& p : pts)
+                for (const VertexRef& r : m_selected)
                     if (r.id == o.id && r.brush == bi && (r.world - p).lengthSquared() < 1e-4f)
                     {
                         p += offset;
@@ -1760,7 +2180,7 @@ void VertexTool::applyOffset(const QVector3D &offset)
     m_ctx->doc()->previewReplace(after);
 }
 
-void VertexTool::mouseMove(Viewport *vp, QMouseEvent *e)
+void VertexTool::mouseMove(Viewport* vp, QMouseEvent* e)
 {
     if (!m_dragging || vp != m_vp || m_selected.isEmpty())
         return;
@@ -1784,7 +2204,7 @@ void VertexTool::mouseMove(Viewport *vp, QMouseEvent *e)
     m_lastOffset = offset;
 }
 
-void VertexTool::mouseRelease(Viewport *, QMouseEvent *e)
+void VertexTool::mouseRelease(Viewport*, QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton || !m_dragging)
         return;
@@ -1792,16 +2212,16 @@ void VertexTool::mouseRelease(Viewport *, QMouseEvent *e)
     if (m_moved)
     {
         m_ctx->doc()->commitFromPreview(m_before, tr("Move Vertices"));
-        for (VertexRef &r : m_selected)
+        for (VertexRef& r : m_selected)
             r.world += m_lastOffset;
     }
     m_moved = false;
     m_before.clear();
-    for (Viewport *v : m_ctx->viewports())
+    for (Viewport* v : m_ctx->viewports())
         v->update();
 }
 
-void VertexTool::keyPress(Viewport *vp, QKeyEvent *e)
+void VertexTool::keyPress(Viewport* vp, QKeyEvent* e)
 {
     if (e->key() != Qt::Key_Escape)
         return;
@@ -1812,20 +2232,20 @@ void VertexTool::keyPress(Viewport *vp, QKeyEvent *e)
     vp->update();
 }
 
-void VertexTool::draw(Viewport *vp, Batch &b)
+void VertexTool::draw(Viewport* vp, Batch& b)
 {
-    const MapDocument *doc = m_ctx->doc();
+    const MapDocument* doc = m_ctx->doc();
     for (ObjectId id : doc->selectionList())
     {
-        const MapObject *o = doc->find(id);
+        const MapObject* o = doc->find(id);
         if (!o || !o->solid || !doc->isVisible(*o))
             continue;
         const QVector<Brush> world = o->worldBrushes();
         for (int bi = 0; bi < world.size(); ++bi)
-            for (const QVector3D &v : world[bi].vertices())
+            for (const QVector3D& v : world[bi].vertices())
             {
                 bool selected = false;
-                for (const VertexRef &r : m_selected)
+                for (const VertexRef& r : m_selected)
                 {
                     const QVector3D cur = m_dragging && m_moved ? r.world + m_lastOffset : r.world;
                     if (r.id == id && r.brush == bi && (cur - v).lengthSquared() < 1e-3f)

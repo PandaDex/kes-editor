@@ -35,6 +35,7 @@ public:
     const Camera &camera() const { return m_cam; }
     ViewKind kind() const { return m_cam.kind; }
     bool isOrtho() const { return m_cam.isOrtho(); }
+    bool isLooking() const { return m_look; }
     QString title() const;
 
     ObjectId pickObject(const QPointF &p) const;

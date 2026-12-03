@@ -25,7 +25,7 @@ namespace
     constexpr float kDeg2Rad = 3.14159265358979f / 180.f;
 }
 
-Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGLWidget(parent), m_ctx(ctx)
+Viewport::Viewport(EditorContext* ctx, ViewKind kind, QWidget* parent) : QOpenGLWidget(parent), m_ctx(ctx)
 {
     m_cam.kind = kind;
     if (kind != ViewKind::Perspective)
@@ -39,16 +39,16 @@ Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGL
     auto refresh = [this]
     { update(); };
     connect(ctx->doc(), &MapDocument::objectsChanged, this, [this]
-            { m_sceneDirty = true; update(); });
+        { m_sceneDirty = true; update(); });
     connect(ctx->doc(), &MapDocument::selectionChanged, this, refresh);
     connect(ctx, &EditorContext::gridChanged, this, refresh);
     connect(ctx, &EditorContext::activeViewportChanged, this, refresh);
     connect(ctx->registry(), &EntityRegistry::changed, this, [this]
-            { m_sceneDirty = true; update(); });
+        { m_sceneDirty = true; update(); });
     connect(ctx, &EditorContext::projectDirChanged, this, [this]
-            { m_sceneDirty = true; update(); });
+        { m_sceneDirty = true; update(); });
     connect(ctx->materials(), &MaterialLibrary::changed, this, [this]
-            {
+        {
         if (context())
         {
             makeCurrent();
@@ -58,11 +58,11 @@ Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGL
         m_sceneDirty = true;
         update(); });
     connect(ctx, &EditorContext::shadingModeChanged, this, [this]
-            { if (!isOrtho()) update(); });
+        { if (!isOrtho()) update(); });
     connect(ctx->models(), &ModelCache::changed, this, [this]
-            { m_sceneDirty = true; update(); });
-    connect(ctx, &EditorContext::focusRequested, this, [this](const AABB &b)
-            { m_cam.focus(b); update(); });
+        { m_sceneDirty = true; update(); });
+    connect(ctx, &EditorContext::focusRequested, this, [this](const AABB& b)
+        { m_cam.focus(b); update(); });
 
     m_flyTimer.setInterval(16);
     connect(&m_flyTimer, &QTimer::timeout, this, &Viewport::flyTick);
@@ -105,32 +105,32 @@ void Viewport::initializeGL()
 {
     initializeOpenGLFunctions();
     m_prog.addShaderFromSourceCode(QOpenGLShader::Vertex,
-                                   "#version 330 core\n"
-                                   "layout(location=0) in vec3 aPos;\n"
-                                   "layout(location=1) in vec4 aCol;\n"
-                                   "uniform mat4 uMvp;\n"
-                                   "out vec4 vCol;\n"
-                                   "void main(){ vCol = aCol; gl_Position = uMvp * vec4(aPos, 1.0); }\n");
+        "#version 330 core\n"
+        "layout(location=0) in vec3 aPos;\n"
+        "layout(location=1) in vec4 aCol;\n"
+        "uniform mat4 uMvp;\n"
+        "out vec4 vCol;\n"
+        "void main(){ vCol = aCol; gl_Position = uMvp * vec4(aPos, 1.0); }\n");
     m_prog.addShaderFromSourceCode(QOpenGLShader::Fragment,
-                                   "#version 330 core\n"
-                                   "in vec4 vCol;\n"
-                                   "out vec4 oCol;\n"
-                                   "void main(){ oCol = vCol; }\n");
+        "#version 330 core\n"
+        "in vec4 vCol;\n"
+        "out vec4 oCol;\n"
+        "void main(){ oCol = vCol; }\n");
     if (!m_prog.link())
         m_ctx->log("Viewport shader link failed: " + m_prog.log(), LogLevel::Error);
 
     // full-screen triangle; the overlay image is premultiplied and stored top row first
     m_overlayProg.addShaderFromSourceCode(QOpenGLShader::Vertex,
-                                          "#version 330 core\n"
-                                          "out vec2 vUv;\n"
-                                          "void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
-                                          "  vUv = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n");
+        "#version 330 core\n"
+        "out vec2 vUv;\n"
+        "void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+        "  vUv = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n");
     m_overlayProg.addShaderFromSourceCode(QOpenGLShader::Fragment,
-                                          "#version 330 core\n"
-                                          "in vec2 vUv;\n"
-                                          "uniform sampler2D uTex;\n"
-                                          "out vec4 oCol;\n"
-                                          "void main(){ oCol = texture(uTex, vUv); }\n");
+        "#version 330 core\n"
+        "in vec2 vUv;\n"
+        "uniform sampler2D uTex;\n"
+        "out vec4 oCol;\n"
+        "void main(){ oCol = texture(uTex, vUv); }\n");
     if (!m_overlayProg.link())
         m_ctx->log("Viewport overlay shader link failed: " + m_overlayProg.log(), LogLevel::Error);
 
@@ -143,7 +143,7 @@ void Viewport::initializeGL()
     m_sceneVbo.create();
 }
 
-void Viewport::drawVerts(const QVector<Vertex> &v, GLenum mode)
+void Viewport::drawVerts(const QVector<Vertex>& v, GLenum mode)
 {
     if (v.isEmpty())
         return;
@@ -178,7 +178,7 @@ void Viewport::rebuildSceneCache()
     QVector<MaterialRenderer::Range> ranges;
     for (auto it = m_pendingMaterialTris.cbegin(); it != m_pendingMaterialTris.cend(); ++it)
     {
-        ranges.push_back({it.key(), int(meshVertices.size()), int(it.value().size())});
+        ranges.push_back({ it.key(), int(meshVertices.size()), int(it.value().size()) });
         meshVertices += it.value();
     }
     m_pendingMaterialTris.clear();
@@ -186,7 +186,7 @@ void Viewport::rebuildSceneCache()
 
     QVector<Vertex> vertices;
     const qsizetype total = scene.tris.size() + scene.lines.size() +
-                            scene.otris.size() + scene.olines.size();
+        scene.otris.size() + scene.olines.size();
     vertices.reserve(int(total));
     vertices += scene.tris;
     m_sceneLineFirst = vertices.size();
@@ -207,11 +207,11 @@ void Viewport::rebuildSceneCache()
     m_sceneDirty = false;
 }
 
-QColor Viewport::objectColor(const MapObject &o) const
+QColor Viewport::objectColor(const MapObject& o) const
 {
     if (!o.classname.isEmpty())
     {
-        if (const ClassDef *d = m_ctx->registry()->resolved(o.classname))
+        if (const ClassDef* d = m_ctx->registry()->resolved(o.classname))
         {
             if (d->hasColor)
                 return d->color;
@@ -221,21 +221,21 @@ QColor Viewport::objectColor(const MapObject &o) const
     return o.solid ? QColor(190, 190, 195) : QColor(80, 160, 255);
 }
 
-bool Viewport::addMaterialFace(const BrushFace &f)
+bool Viewport::addMaterialFace(const BrushFace& f)
 {
     if (f.material.isEmpty() || f.points.size() < 3)
         return false;
-    const MaterialInfo *info = m_ctx->materials()->find(f.material);
+    const MaterialInfo* info = m_ctx->materials()->find(f.material);
     if (!info)
         return false;
 
     const QVector3D n = f.normal();
     const QSize size = info->textureSize();
-    QVector<RenderVertex> &out = m_pendingMaterialTris[f.material];
-    auto vertex = [&](const QVector3D &p)
+    QVector<RenderVertex>& out = m_pendingMaterialTris[f.material];
+    auto vertex = [&](const QVector3D& p)
     {
         const QVector2D uv = f.textureCoord(p, float(size.width()), float(size.height()));
-        out.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), uv.x(), uv.y(), 1.f, 1.f, 1.f, 1.f});
+        out.push_back({ p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), uv.x(), uv.y(), 1.f, 1.f, 1.f, 1.f });
     };
     for (int i = 1; i + 1 < f.points.size(); ++i)
     {
@@ -246,7 +246,7 @@ bool Viewport::addMaterialFace(const BrushFace &f)
     return true;
 }
 
-QString Viewport::assetPath(const QString &path) const
+QString Viewport::assetPath(const QString& path) const
 {
     if (path.isEmpty())
         return {};
@@ -255,26 +255,26 @@ QString Viewport::assetPath(const QString &path) const
                                              : QDir(m_ctx->projectDir()).absoluteFilePath(path));
 }
 
-QString Viewport::entityAsset(const MapObject &o, bool sprite) const
+QString Viewport::entityAsset(const MapObject& o, bool sprite) const
 {
     const QString objectPath = objectValue(o, sprite ? QStringLiteral("sprite") : QStringLiteral("model")).trimmed();
     if (!objectPath.isEmpty())
         return objectPath;
-    if (const ClassDef *def = m_ctx->registry()->resolved(o.classname))
+    if (const ClassDef* def = m_ctx->registry()->resolved(o.classname))
         return sprite ? def->sprite : def->model;
     return {};
 }
 
-const ModelAsset *Viewport::entityModel(const MapObject &o) const
+const ModelAsset* Viewport::entityModel(const MapObject& o) const
 {
     if (o.solid)
         return nullptr;
     return m_ctx->models()->find(entityAsset(o, false));
 }
 
-AABB Viewport::objectBounds(const MapObject &o) const
+AABB Viewport::objectBounds(const MapObject& o) const
 {
-    if (const ModelAsset *model = entityModel(o))
+    if (const ModelAsset* model = entityModel(o))
     {
         const AABB bounds = ModelCache::worldBounds(*model, ModelCache::placement(o));
         if (bounds.valid())
@@ -285,21 +285,21 @@ AABB Viewport::objectBounds(const MapObject &o) const
 
 // Same as the engine, per section: entity Material.<slot>, the slot's material, entity Material, the model's
 // default, white. Child sections come resolved and ignore the entity's materials.
-void Viewport::addModel(const MapObject &o, const ModelAsset &model)
+void Viewport::addModel(const MapObject& o, const ModelAsset& model)
 {
     const QMatrix4x4 placement = ModelCache::placement(o);
     const QMatrix4x4 normalPlacement = placement.inverted().transposed();
-    const auto knownMaterial = [&](const QString &material)
+    const auto knownMaterial = [&](const QString& material)
     { return !material.isEmpty() && m_ctx->materials()->find(material) ? material : QString(); };
-    const auto addTriangles = [&](const QVector<ModelVertex> &vertices, const QVector<quint32> &indices,
-                                  const ModelSection &section, const QString &material)
+    const auto addTriangles = [&](const QVector<ModelVertex>& vertices, const QVector<quint32>& indices,
+                                  const ModelSection& section, const QString& material)
     {
-        QVector<RenderVertex> &out = m_pendingMaterialTris[material];
-        auto vertex = [&](const ModelVertex &v)
+        QVector<RenderVertex>& out = m_pendingMaterialTris[material];
+        auto vertex = [&](const ModelVertex& v)
         {
             const QVector3D p = placement.map(v.position);
             const QVector3D n = normalPlacement.mapVector(v.normal).normalized();
-            out.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), v.u, v.v, v.r, v.g, v.b, v.a});
+            out.push_back({ p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), v.u, v.v, v.r, v.g, v.b, v.a });
         };
         // engine -> editor swaps two axes, so flip the winding to keep faces front-facing
         const int end = std::min(int(indices.size()), section.firstIndex + section.indexCount);
@@ -313,25 +313,26 @@ void Viewport::addModel(const MapObject &o, const ModelAsset &model)
 
     const QString entityMaterial = objectValue(o, "Material").trimmed();
     const QString fallback = entityMaterial.isEmpty() ? model.defaultMaterial : entityMaterial;
-    for (const ModelSection &section : model.sections)
+    for (const ModelSection& section : model.sections)
     {
         QString material = fallback;
         if (section.slot >= 0 && section.slot < model.materialSlots.size())
         {
-            const ModelSlot &slot = model.materialSlots[section.slot];
+            const ModelSlot& slot = model.materialSlots[section.slot];
             const QString override = objectValue(o, "Material." + slot.name).trimmed();
-            material = !override.isEmpty() ? override : !slot.material.isEmpty() ? slot.material : fallback;
+            material = !override.isEmpty() ? override : !slot.material.isEmpty() ? slot.material
+                                                                                 : fallback;
         }
         addTriangles(model.vertices, model.indices, section, knownMaterial(material));
     }
-    for (const ModelChildPart &child : model.children)
+    for (const ModelChildPart& child : model.children)
     {
-        for (const ModelSection &section : child.sections)
+        for (const ModelSection& section : child.sections)
             addTriangles(child.vertices, child.indices, section, knownMaterial(section.material));
     }
 }
 
-const QImage *Viewport::spriteImage(const QString &path)
+const QImage* Viewport::spriteImage(const QString& path)
 {
     const QString resolved = assetPath(path);
     if (resolved.isEmpty())
@@ -347,7 +348,7 @@ const QImage *Viewport::spriteImage(const QString &path)
     {
         m_failedSprites.insert(resolved);
         m_ctx->log(tr("Unsupported sprite image format (PNG, JPEG, or BMP only): %1").arg(resolved),
-                   LogLevel::Warning);
+            LogLevel::Warning);
         return nullptr;
     }
     QImage image(resolved);
@@ -371,7 +372,7 @@ void Viewport::paintGL()
         rebuildSceneCache();
     if (shading == ShadingMode::Lit)
         m_materials.prepareLit(*m_ctx->doc(), m_cam, m_ctx->materials(), defaultFramebufferObject(),
-                               size() * devicePixelRatioF());
+            size() * devicePixelRatioF());
 
     if (ortho)
         glClearColor(0.055f, 0.063f, 0.086f, 1.f);
@@ -385,7 +386,7 @@ void Viewport::paintGL()
     else
         drawGrid3D(b);
     drawSelection(b);
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->draw(this, b);
 
     {
@@ -479,7 +480,7 @@ void Viewport::drawOverlay()
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void Viewport::drawGrid2D(Batch &b)
+void Viewport::drawGrid2D(Batch& b)
 {
     const int h = m_cam.axisH(), v = m_cam.axisV(), d = m_cam.axisD();
     float step = float(std::max(1, m_ctx->gridSize()));
@@ -509,12 +510,12 @@ void Viewport::drawGrid2D(Batch &b)
             continue;
         b.line(P(x0, y), P(x1, y), (i % 8 == 0) ? major : minor);
     }
-    static const QColor axisCol[3] = {QColor(230, 70, 70, 150), QColor(80, 200, 80, 150), QColor(80, 130, 240, 150)};
+    static const QColor axisCol[3] = { QColor(230, 70, 70, 150), QColor(80, 200, 80, 150), QColor(80, 130, 240, 150) };
     b.line(P(0, y0), P(0, y1), axisCol[v]);
     b.line(P(x0, 0), P(x1, 0), axisCol[h]);
 }
 
-void Viewport::drawGrid3D(Batch &b)
+void Viewport::drawGrid3D(Batch& b)
 {
     const float s = float(std::max(64, m_ctx->gridSize()));
     const float R = 2048.f;
@@ -522,38 +523,38 @@ void Viewport::drawGrid3D(Batch &b)
     for (float t = -R; t <= R; t += s)
     {
         const bool mj = std::fmod(std::abs(t), 512.f) < 0.01f;
-        b.line({t, -R, 0}, {t, R, 0}, mj ? major : minor);
-        b.line({-R, t, 0}, {R, t, 0}, mj ? major : minor);
+        b.line({ t, -R, 0 }, { t, R, 0 }, mj ? major : minor);
+        b.line({ -R, t, 0 }, { R, t, 0 }, mj ? major : minor);
     }
-    b.line({-R, 0, 0}, {R, 0, 0}, QColor(230, 70, 70, 200));
-    b.line({0, -R, 0}, {0, R, 0}, QColor(80, 200, 80, 200));
-    b.line({0, 0, 0}, {0, 0, R}, QColor(80, 130, 240, 200));
+    b.line({ -R, 0, 0 }, { R, 0, 0 }, QColor(230, 70, 70, 200));
+    b.line({ 0, -R, 0 }, { 0, R, 0 }, QColor(80, 200, 80, 200));
+    b.line({ 0, 0, 0 }, { 0, 0, R }, QColor(80, 130, 240, 200));
 }
 
-void Viewport::drawScene(Batch &b)
+void Viewport::drawScene(Batch& b)
 {
-    const MapDocument *doc = m_ctx->doc();
+    const MapDocument* doc = m_ctx->doc();
     const bool ortho = isOrtho();
-    for (const auto &kvp : doc->objects())
+    for (const auto& kvp : doc->objects())
     {
-        const MapObject &o = kvp.second;
+        const MapObject& o = kvp.second;
         if (!doc->isVisible(o))
             continue;
         const QColor col = objectColor(o);
         const bool isPoint = !o.solid;
         const bool hasSprite = isPoint && spriteImage(entityAsset(o, true));
-        const ModelAsset *model = isPoint && !hasSprite ? entityModel(o) : nullptr;
+        const ModelAsset* model = isPoint && !hasSprite ? entityModel(o) : nullptr;
         const AABB bb = objectBounds(o);
 
         if (o.solid)
         {
-            for (const Brush &br : o.worldBrushes())
+            for (const Brush& br : o.worldBrushes())
             {
                 if (ortho)
                     b.brushEdges(br, col);
                 else
                 {
-                    for (const BrushFace &f : br.faces)
+                    for (const BrushFace& f : br.faces)
                     {
                         if (addMaterialFace(f))
                             continue;
@@ -586,24 +587,24 @@ void Viewport::drawScene(Batch &b)
             const float cp = std::cos(o.angles.x() * kDeg2Rad);
             const QVector3D dir(cp * std::cos(o.angles.y() * kDeg2Rad), cp * std::sin(o.angles.y() * kDeg2Rad), std::sin(o.angles.x() * kDeg2Rad));
             const QVector3D sz = bb.size();
-            b.line(o.origin, o.origin + dir * (std::max({sz.x(), sz.y(), sz.z()}) * 0.5f + 12.f), col.lighter(160));
+            b.line(o.origin, o.origin + dir * (std::max({ sz.x(), sz.y(), sz.z() }) * 0.5f + 12.f), col.lighter(160));
         }
     }
 }
 
-void Viewport::drawSelection(Batch &b)
+void Viewport::drawSelection(Batch& b)
 {
-    const MapDocument *doc = m_ctx->doc();
+    const MapDocument* doc = m_ctx->doc();
     const bool ortho = isOrtho();
     for (ObjectId id : doc->selection())
     {
-        const MapObject *o = doc->find(id);
+        const MapObject* o = doc->find(id);
         if (!o || !doc->isVisible(*o))
             continue;
         const AABB bb = objectBounds(*o);
         if (o->solid)
         {
-            for (const Brush &br : o->worldBrushes())
+            for (const Brush& br : o->worldBrushes())
             {
                 b.brushEdges(br, ortho ? QColor(255, 70, 50) : kOrange, true);
                 if (!ortho)
@@ -616,22 +617,22 @@ void Viewport::drawSelection(Batch &b)
             if (!ortho)
                 b.solidBox(bb, QColor(kOrange.red(), kOrange.green(), kOrange.blue(), 55), true);
         }
-        for (const Connection &c : o->outputs)
+        for (const Connection& c : o->outputs)
         {
-            if (const MapObject *target = doc->findByGuid(c.target))
+            if (const MapObject* target = doc->findByGuid(c.target))
                 b.line(o->origin, target->origin, QColor(80, 220, 255), true);
         }
     }
 }
 
-void Viewport::paintOverlay(QPainter &p)
+void Viewport::paintOverlay(QPainter& p)
 {
     p.setRenderHint(QPainter::TextAntialiasing);
     QFont f = font();
     f.setPointSize(9);
     p.setFont(f);
 
-    auto pill = [&p](const QPointF &at, const QString &text, const QColor &fg, bool accent)
+    auto pill = [&p](const QPointF& at, const QString& text, const QColor& fg, bool accent)
     {
         const QFontMetrics fm(p.font());
         const QRectF r(at.x(), at.y(), fm.horizontalAdvance(text) + 14, fm.height() + 6);
@@ -650,7 +651,8 @@ void Viewport::paintOverlay(QPainter &p)
     if (!isOrtho())
     {
         const ShadingMode mode = m_ctx->shadingMode();
-        heading += mode == ShadingMode::Lit ? tr(" - Lit") : mode == ShadingMode::Unlit ? tr(" - Unlit") : tr(" - Shaded");
+        heading += mode == ShadingMode::Lit ? tr(" - Lit") : mode == ShadingMode::Unlit ? tr(" - Unlit")
+                                                                                        : tr(" - Shaded");
     }
     pill(QPointF(6, 6), heading, active ? QColor(255, 217, 154) : QColor(223, 226, 232), active);
 
@@ -661,9 +663,9 @@ void Viewport::paintOverlay(QPainter &p)
         if (m_cam.zoom >= 0.25f)
         {
             p.setPen(QColor(220, 220, 220, 170));
-            for (const auto &kvp : m_ctx->doc()->objects())
+            for (const auto& kvp : m_ctx->doc()->objects())
             {
-                const MapObject &o = kvp.second;
+                const MapObject& o = kvp.second;
                 if (o.solid || !m_ctx->doc()->isVisible(o))
                     continue;
                 QPointF s;
@@ -678,18 +680,18 @@ void Viewport::paintOverlay(QPainter &p)
         pill(QPointF(6, height() - QFontMetrics(p.font()).height() - 12), tr("Speed %1").arg(int(m_moveSpeed)), QColor(190, 195, 205), false);
     }
     const QMatrix4x4 inverseView = m_cam.view.inverted();
-    const QVector3D right = inverseView.mapVector({1.f, 0.f, 0.f}).normalized();
-    const QVector3D up = inverseView.mapVector({0.f, 1.f, 0.f}).normalized();
-    for (const auto &entry : m_ctx->doc()->objects())
+    const QVector3D right = inverseView.mapVector({ 1.f, 0.f, 0.f }).normalized();
+    const QVector3D up = inverseView.mapVector({ 0.f, 1.f, 0.f }).normalized();
+    for (const auto& entry : m_ctx->doc()->objects())
     {
-        const MapObject &object = entry.second;
+        const MapObject& object = entry.second;
         if (object.solid || !m_ctx->doc()->isVisible(object))
             continue;
-        const QImage *image = spriteImage(entityAsset(object, true));
+        const QImage* image = spriteImage(entityAsset(object, true));
         if (!image || image->height() <= 0)
             continue;
         const QVector3D half = object.worldBounds().size() * 0.5f;
-        const float span = std::max({half.x(), half.y(), half.z(), 8.f}) * 2.f;
+        const float span = std::max({ half.x(), half.y(), half.z(), 8.f }) * 2.f;
         QPointF center, rightPoint, upPoint;
         if (!m_cam.project(object.origin, center) ||
             !m_cam.project(object.origin + right * (span * 0.5f), rightPoint) ||
@@ -710,22 +712,22 @@ void Viewport::paintOverlay(QPainter &p)
         p.setBrush(Qt::NoBrush);
         p.drawRect(rect().adjusted(1, 1, -1, -1));
     }
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->paintOverlay(this, p);
 }
 
-ObjectId Viewport::pickObject(const QPointF &pt) const
+ObjectId Viewport::pickObject(const QPointF& pt) const
 {
     const Ray r = m_cam.ray(pt);
     const int h = m_cam.axisH(), v = m_cam.axisV();
     float best = 1e30f;
     ObjectId id = 0;
-    for (const auto &kvp : m_ctx->doc()->objects())
+    for (const auto& kvp : m_ctx->doc()->objects())
     {
-        const MapObject &o = kvp.second;
+        const MapObject& o = kvp.second;
         if (!m_ctx->doc()->isVisible(o))
             continue;
-        const ModelAsset *model = entityModel(o);
+        const ModelAsset* model = entityModel(o);
         const AABB bb = model ? objectBounds(o) : o.worldBounds();
         float t = 0.f;
         if (model ? !bb.intersect(r, &t) : !o.intersectRay(r, &t))
@@ -741,7 +743,7 @@ ObjectId Viewport::pickObject(const QPointF &pt) const
     return id;
 }
 
-bool Viewport::planePoint(const QPointF &p, int axis, float value, QVector3D &out) const
+bool Viewport::planePoint(const QPointF& p, int axis, float value, QVector3D& out) const
 {
     const Ray r = m_cam.ray(p);
     if (std::abs(r.dir[axis]) < 1e-6f)
@@ -753,14 +755,14 @@ bool Viewport::planePoint(const QPointF &p, int axis, float value, QVector3D &ou
     return true;
 }
 
-bool Viewport::pickPoint(const QPointF &p, QVector3D &out) const
+bool Viewport::pickPoint(const QPointF& p, QVector3D& out) const
 {
     if (isOrtho())
         return planePoint(p, m_cam.axisD(), 0.f, out);
     const Ray r = m_cam.ray(p);
     float best = 1e30f;
     bool hit = false;
-    for (const auto &kvp : m_ctx->doc()->objects())
+    for (const auto& kvp : m_ctx->doc()->objects())
     {
         if (!m_ctx->doc()->isVisible(kvp.second))
             continue;
@@ -779,13 +781,13 @@ bool Viewport::pickPoint(const QPointF &p, QVector3D &out) const
     return planePoint(p, 2, 0.f, out);
 }
 
-void Viewport::enterEvent(QEnterEvent *e)
+void Viewport::enterEvent(QEnterEvent* e)
 {
     QOpenGLWidget::enterEvent(e);
     setFocus();
 }
 
-void Viewport::focusOutEvent(QFocusEvent *e)
+void Viewport::focusOutEvent(QFocusEvent* e)
 {
     QOpenGLWidget::focusOutEvent(e);
 
@@ -795,7 +797,7 @@ void Viewport::focusOutEvent(QFocusEvent *e)
     // Switching to another application mid-drag can swallow the mouse release; abort cleanly so
     // the tool doesn't stay "busy" and block undo.
     if (e->reason() == Qt::ActiveWindowFocusReason)
-        if (Tool *t = m_ctx->tools()->current(); t && t->isBusy())
+        if (Tool* t = m_ctx->tools()->current(); t && t->isBusy())
             t->cancel();
 
     if (m_look)
@@ -812,7 +814,7 @@ void Viewport::focusOutEvent(QFocusEvent *e)
     }
 }
 
-void Viewport::mousePressEvent(QMouseEvent *e)
+void Viewport::mousePressEvent(QMouseEvent* e)
 {
     m_ctx->setActiveViewport(this);
     setFocus();
@@ -831,21 +833,24 @@ void Viewport::mousePressEvent(QMouseEvent *e)
 
     if (isOrtho() &&
         (e->button() == Qt::MiddleButton ||
-         e->button() == Qt::RightButton ||
-         (e->button() == Qt::LeftButton && m_space)))
+            e->button() == Qt::RightButton ||
+            (e->button() == Qt::LeftButton && m_space)))
     {
         m_pan = true;
         setCursor(Qt::ClosedHandCursor);
         return;
     }
 
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->mousePress(this, e);
 }
 
-void Viewport::mouseDoubleClickEvent(QMouseEvent *e) { mousePressEvent(e); }
+void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
+{
+    mousePressEvent(e);
+}
 
-void Viewport::dragEnterEvent(QDragEnterEvent *e)
+void Viewport::dragEnterEvent(QDragEnterEvent* e)
 {
     m_drop.reset(AssetDrop::create(m_ctx, this, e->mimeData()));
     if (!m_drop)
@@ -856,7 +861,7 @@ void Viewport::dragEnterEvent(QDragEnterEvent *e)
     m_drop->move(e->position(), QApplication::keyboardModifiers() & Qt::ShiftModifier);
 }
 
-void Viewport::dragMoveEvent(QDragMoveEvent *e)
+void Viewport::dragMoveEvent(QDragMoveEvent* e)
 {
     if (!m_drop)
         return;
@@ -865,12 +870,12 @@ void Viewport::dragMoveEvent(QDragMoveEvent *e)
     m_drop->move(e->position(), QApplication::keyboardModifiers() & Qt::ShiftModifier);
 }
 
-void Viewport::dragLeaveEvent(QDragLeaveEvent *)
+void Viewport::dragLeaveEvent(QDragLeaveEvent*)
 {
     m_drop.reset(); // reverts the preview
 }
 
-void Viewport::dropEvent(QDropEvent *e)
+void Viewport::dropEvent(QDropEvent* e)
 {
     if (!m_drop)
         return;
@@ -881,7 +886,7 @@ void Viewport::dropEvent(QDropEvent *e)
     setFocus();
 }
 
-void Viewport::mouseMoveEvent(QMouseEvent *e)
+void Viewport::mouseMoveEvent(QMouseEvent* e)
 {
     if (isOrtho())
     {
@@ -889,7 +894,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *e)
 
         if (planePoint(e->position(), m_cam.axisD(), 0.f, w))
         {
-            const char *names = "XYZ";
+            const char* names = "XYZ";
 
             m_ctx->setCursorText(
                 QString("%1 %2   %3 %4")
@@ -936,11 +941,11 @@ void Viewport::mouseMoveEvent(QMouseEvent *e)
         return;
     }
 
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->mouseMove(this, e);
 }
 
-void Viewport::mouseReleaseEvent(QMouseEvent *e)
+void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
     if (m_look && e->button() == Qt::RightButton)
     {
@@ -957,11 +962,11 @@ void Viewport::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
 
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->mouseRelease(this, e);
 }
 
-void Viewport::wheelEvent(QWheelEvent *e)
+void Viewport::wheelEvent(QWheelEvent* e)
 {
     const float steps = e->angleDelta().y() / 120.f;
     if (isOrtho())
@@ -974,7 +979,7 @@ void Viewport::wheelEvent(QWheelEvent *e)
         if (planePoint(e->position(), m_cam.axisD(), 0.f, after))
         {
             m_cam.center += QVector2D(before[m_cam.axisH()] - after[m_cam.axisH()],
-                                      before[m_cam.axisV()] - after[m_cam.axisV()]);
+                before[m_cam.axisV()] - after[m_cam.axisV()]);
         }
     }
     else
@@ -984,7 +989,7 @@ void Viewport::wheelEvent(QWheelEvent *e)
     update();
 }
 
-void Viewport::keyPressEvent(QKeyEvent *e)
+void Viewport::keyPressEvent(QKeyEvent* e)
 {
     if (e->key() == Qt::Key_Space && isOrtho())
     {
@@ -993,12 +998,12 @@ void Viewport::keyPressEvent(QKeyEvent *e)
     }
     if (!e->isAutoRepeat())
         m_keys.insert(e->key());
-    if (Tool *t = m_ctx->tools()->current())
+    if (Tool* t = m_ctx->tools()->current())
         t->keyPress(this, e);
     QOpenGLWidget::keyPressEvent(e);
 }
 
-void Viewport::keyReleaseEvent(QKeyEvent *e)
+void Viewport::keyReleaseEvent(QKeyEvent* e)
 {
     if (e->key() == Qt::Key_Space && !e->isAutoRepeat())
     {
@@ -1026,10 +1031,6 @@ void Viewport::flyTick()
         move += right;
     if (m_keys.contains(Qt::Key_A))
         move -= right;
-    if (m_keys.contains(Qt::Key_E) || m_keys.contains(Qt::Key_Space))
-        move += QVector3D(0, 0, 1);
-    if (m_keys.contains(Qt::Key_Q) || m_keys.contains(Qt::Key_C))
-        move -= QVector3D(0, 0, 1);
     if (move.isNull())
         return;
     m_cam.pos += move.normalized() * m_moveSpeed * dt;
