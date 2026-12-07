@@ -687,7 +687,7 @@ namespace kme
             { apply("Scale socket", "scale", [&](KModelSocket& s)
                   { fromVec(v, s.scale); }); });
 
-        m_refresh = [=]
+        m_refresh = [=, this]
         {
             if (index >= int(m_doc->model().sockets.size())) return;
             const KModelSocket& s = socket();
@@ -779,7 +779,7 @@ namespace kme
         connect(fitMesh, &QPushButton::clicked, this, [this, index]
             { fitColliderToMesh(index); });
 
-        m_refresh = [=]
+        m_refresh = [=, this]
         {
             if (index >= int(m_doc->model().colliders.size())) return;
             const KModelCollider& c = collider();

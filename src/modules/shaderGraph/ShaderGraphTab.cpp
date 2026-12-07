@@ -62,10 +62,11 @@ namespace sne
             return e;
         }
 
-        QImage loadTextureImage(const QString& path)
+        bool engineCanLoadTexture(const QString& path)
         {
-            if (QFileInfo(path).suffix().compare("ktex", Qt::CaseInsensitive) == 0) return MaterialLibrary::loadTexture(path);
-            return QImage(path);
+            const QFileInfo info(path);
+            const QString suffix = info.suffix().toLower();
+            return info.isFile() && (suffix == "ktex" || suffix == "bmp");
         }
 
     } // namespace
@@ -101,12 +102,11 @@ namespace sne
         connect(m_model, &GraphModel::materialChanged, this, &ShaderGraphTab::syncMaterial);
         connect(m_model->undoStack(), &QUndoStack::cleanChanged, this, &EditorTab::titleChanged);
 
-        connect(m_compiler, &PreviewCompiler::compiled, this, [this](const QString& vertex, const QString& fragment)
+        connect(m_compiler, &PreviewCompiler::compiled, this, [this](const QString& sourcePath)
             {
         setPreviewErrors(QString());
-        m_preview->setProgram(vertex, fragment); });
+        m_preview->setShader(sourcePath); });
         connect(m_compiler, &PreviewCompiler::failed, this, &ShaderGraphTab::setPreviewErrors);
-        connect(m_preview, &PreviewWidget::shaderRejected, this, &ShaderGraphTab::setPreviewErrors);
         connect(m_preview, &PreviewWidget::rendererFailed, this, &ShaderGraphTab::setPreviewErrors);
         connect(m_materialPanel, &MaterialPanel::contentRootFound, this, &ShaderGraphTab::setContentRoot);
         connect(m_editor, &nodegraph::GraphEditor::statusMessage, this, [this](const QString& s)
@@ -529,6 +529,7 @@ namespace sne
     {
         m_contentRoot = root;
         m_materialPanel->setContentRoot(root);
+        m_preview->setContentRoot(root);
         m_loadedTextures.fill(QString());
         syncMaterial();
     }
@@ -544,10 +545,8 @@ namespace sne
             if (relative == m_loadedTextures[i]) continue;
             m_loadedTextures[i] = relative;
 
-            QImage image;
-            if (!relative.isEmpty()) image = loadTextureImage(QDir(m_contentRoot).absoluteFilePath(relative));
-            m_textureProblems[i] = !relative.isEmpty() && image.isNull() ? QString("Preview can't load texture %1.").arg(relative) : QString();
-            m_preview->setTexture(i, image);
+            const bool missing = !relative.isEmpty() && !engineCanLoadTexture(QDir(m_contentRoot).absoluteFilePath(relative));
+            m_textureProblems[i] = missing ? QString("Preview can't load texture %1.").arg(relative) : QString();
         }
         refreshProblems();
     }

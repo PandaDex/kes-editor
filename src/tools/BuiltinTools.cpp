@@ -1209,7 +1209,7 @@ QWidget *BlockTool::createOptionsPanel(QWidget *parent)
     };
     refreshRows();
 
-    connect(shape, qOverload<int>(&QComboBox::currentIndexChanged), this, [=]
+    connect(shape, qOverload<int>(&QComboBox::currentIndexChanged), this, [=, this]
             {
         m_params.kind = Primitives::Kind(shape->currentData().toInt());
         refreshRows(); });

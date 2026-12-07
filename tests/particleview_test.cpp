@@ -52,7 +52,7 @@ int main(int argc, char** argv)
         while (timer.elapsed() < 2500)
         {
             app.processEvents(QEventLoop::AllEvents, 16);
-            view->grabFramebuffer();
+            view->step(1.0f / 60.0f); // the engine renders only on screen; the simulation runs here
             ++frames;
         }
         std::printf("  %d frames, errors: %s\n", frames, qPrintable(view->errors().join("; ")));

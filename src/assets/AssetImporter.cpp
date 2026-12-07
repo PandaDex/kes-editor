@@ -8,9 +8,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
-#include <QProcess>
+#include <QThread>
 #include <QSettings>
 #include <algorithm>
+#include "asset_import.h"
 
 namespace
 {
@@ -35,6 +36,12 @@ namespace
 AssetImporter::AssetImporter(EditorContext* ctx, QWidget* dialogParent)
     : QObject(dialogParent), m_ctx(ctx), m_parent(dialogParent)
 {
+}
+
+AssetImporter::~AssetImporter()
+{
+    if (m_thread)
+        m_thread->wait();
 }
 
 bool AssetImporter::canImport(const QString& path)
@@ -105,23 +112,19 @@ void AssetImporter::import(const QStringList& files, const QString& destFolder)
         {
             job.writesFile = modelChoice.mesh;
             job.writesClips = modelChoice.animations;
-            if (!modelChoice.mesh)
-                job.flags << "--no-mesh";
-            if (!modelChoice.animations)
-                job.flags << "--no-anims";
-            if (modelChoice.mesh && modelChoice.lodCount >= 0)
-                job.flags << QString("--lods=%1").arg(modelChoice.lodCount);
+            job.mesh = modelChoice.mesh;
+            job.animations = modelChoice.animations;
+            if (modelChoice.mesh)
+                job.lodCount = modelChoice.lodCount;
             if (animationsOnly && !modelChoice.targetModel.isEmpty())
                 job.output = QFileInfo(modelChoice.targetModel).absoluteFilePath();
             job.clipDir = folder;
-            if (modelChoice.animations)
-                job.flags << "--anim-dir=" + QDir::toNativeSeparators(folder);
         }
         else if (rule->output == "ktex")
         {
             const QString groups = TextureFile::groupsPath(m_ctx->project());
             if (!groups.isEmpty() && QFileInfo::exists(groups))
-                job.flags << "--texture-groups=" + QDir::toNativeSeparators(groups);
+                job.textureGroups = groups;
         }
         QDir().mkpath(QFileInfo(job.output).absolutePath());
         if (job.writesFile && QFileInfo::exists(job.output))
@@ -149,6 +152,11 @@ void AssetImporter::import(const QStringList& files, const QString& destFolder)
         startNext();
 }
 
+struct AssetImporter::Outcome
+{
+    AssetImportResult result;
+};
+
 void AssetImporter::startNext()
 {
     if (m_queue.isEmpty())
@@ -159,51 +167,41 @@ void AssetImporter::startNext()
             emit imported(m_outputs);
         m_outputs.clear();
         m_texturesChanged = false;
-        m_program.clear();
         return;
-    }
-
-    if (m_program.isEmpty())
-    {
-        m_program = AssetEditors::findProgram(m_ctx, kImporterProgram, m_parent);
-        if (m_program.isEmpty())
-        {
-            m_ctx->log(tr("Import cancelled: %1 was not found. Build the engine's \"%1\" target, or set it in kToolSearchDirs.")
-                           .arg(kImporterProgram),
-                LogLevel::Error);
-            m_queue.clear();
-            return;
-        }
     }
 
     m_current = m_queue.takeFirst();
     m_started = QDateTime::currentDateTime();
     m_ctx->log(tr("Importing %1 ...").arg(QFileInfo(m_current.input).fileName()));
 
-    m_process = new QProcess(this);
-    m_process->setProcessChannelMode(QProcess::MergedChannels);
-    m_process->setWorkingDirectory(QFileInfo(m_program).absolutePath());
-    connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status)
-        { finishJob(code, status == QProcess::CrashExit); });
-    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error)
-        {
-        if (error == QProcess::FailedToStart)
-            finishJob(-1, true); });
-    m_process->start(m_program, QStringList(m_current.flags) << QDir::toNativeSeparators(m_current.input) << QDir::toNativeSeparators(m_current.output));
+    AssetImportRequest request;
+    request.input = QDir::toNativeSeparators(m_current.input).toStdString();
+    request.output = QDir::toNativeSeparators(m_current.output).toStdString();
+    request.model.mesh = m_current.mesh;
+    request.model.animations = m_current.animations;
+    request.model.autoLodCount = m_current.lodCount;
+    if (m_current.writesClips)
+        request.model.animationDir = QDir::toNativeSeparators(m_current.clipDir).toStdString();
+    request.texture.groupsPath = QDir::toNativeSeparators(m_current.textureGroups).toStdString();
+
+    auto outcome = std::make_shared<Outcome>();
+    m_outcome = outcome;
+    m_thread = QThread::create([outcome, request]() { outcome->result = ImportAsset(request); });
+    connect(m_thread, &QThread::finished, this, &AssetImporter::finishJob);
+    m_thread->start();
 }
 
-void AssetImporter::finishJob(int exitCode, bool crashed)
+void AssetImporter::finishJob()
 {
-    if (!m_process)
+    if (!m_thread)
         return;
-    QProcess* process = m_process;
-    m_process = nullptr;
-    const QString output = QString::fromLocal8Bit(process->readAll()).trimmed();
-    const QString startError = process->error() == QProcess::FailedToStart ? process->errorString() : QString();
-    process->deleteLater();
+    m_thread->deleteLater();
+    m_thread = nullptr;
+    const AssetImportResult result = std::move(m_outcome->result);
+    m_outcome.reset();
 
     const QString content = m_ctx->projectDir();
-    const bool ok = exitCode == 0 && !crashed && (!m_current.writesFile || QFileInfo::exists(m_current.output));
+    const bool ok = result.ok && (!m_current.writesFile || QFileInfo::exists(m_current.output));
     if (ok)
     {
         if (m_current.writesFile)
@@ -218,9 +216,8 @@ void AssetImporter::finishJob(int exitCode, bool crashed)
         if (m_current.output.endsWith(".ktex", Qt::CaseInsensitive))
             m_texturesChanged = true;
 
-        for (const QString& line : output.split('\n'))
-            if (line.startsWith("Warning:"))
-                m_ctx->log(line.trimmed(), LogLevel::Warning);
+        for (const std::string& warning : result.warnings)
+            m_ctx->log(tr("Warning: %1").arg(QString::fromStdString(warning)), LogLevel::Warning);
 
         const QFileInfo model(m_current.output);
         if (m_current.writesClips)
@@ -236,9 +233,7 @@ void AssetImporter::finishJob(int exitCode, bool crashed)
     }
     else
     {
-        QString reason = !startError.isEmpty() ? startError : output;
-        if (reason.isEmpty())
-            reason = crashed ? tr("the importer crashed") : tr("exit code %1").arg(exitCode);
+        const QString reason = result.ok ? tr("no output was written") : QString::fromStdString(result.error);
         m_ctx->log(tr("Import of %1 failed: %2").arg(QFileInfo(m_current.input).fileName(), reason), LogLevel::Error);
     }
     startNext();

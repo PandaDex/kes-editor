@@ -23,7 +23,7 @@ static void writeFile(const QString& path, const QByteArray& text)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
-    f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    EXPECT(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
     f.write(text);
 }
 

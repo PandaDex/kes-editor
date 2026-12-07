@@ -8,8 +8,6 @@ extern const QMap<QString, QString> kAssetEditors;
 
 extern const QStringList kToolSearchDirs;
 
-extern const QString kImporterProgram;
-
 struct ImportRule
 {
     QString label;

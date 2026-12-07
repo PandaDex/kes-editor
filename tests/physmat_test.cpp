@@ -35,7 +35,7 @@ int main(int argc, char** argv)
     const QString path = dir.filePath("brick.physmat");
     {
         QFile f(path);
-        f.open(QIODevice::WriteOnly);
+        EXPECT(f.open(QIODevice::WriteOnly));
         f.write(QByteArray::fromStdString(WritePhysicsMaterial(PhysicsMaterialPresets()[1].data)));
     }
 
@@ -66,7 +66,7 @@ int main(int argc, char** argv)
         EXPECT(tab.save());
         EXPECT(!tab.isModified());
         QFile f(path);
-        f.open(QIODevice::ReadOnly);
+        EXPECT(f.open(QIODevice::ReadOnly));
         PhysicsMaterialData saved;
         EXPECT(ParsePhysicsMaterial(f.readAll().toStdString(), saved));
         EXPECT(near(saved.density, 2000.0f) && near(saved.absorption[0], 0.05f));

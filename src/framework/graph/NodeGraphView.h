@@ -41,6 +41,7 @@ namespace nodegraph
         void dragEnterEvent(QDragEnterEvent*) override;
         void dragMoveEvent(QDragMoveEvent*) override;
         void dropEvent(QDropEvent*) override;
+        bool viewportEvent(QEvent*) override;
 
     private:
         void fitRect(const QRectF& r);

@@ -1,26 +1,22 @@
 #include "PreviewCompiler.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QProcess>
 
 namespace sne {
 
-namespace {
-
-QString readText(const QString& path)
-{
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-}
-
-} // namespace
-
 PreviewCompiler::PreviewCompiler(QObject* parent) : QObject(parent)
 {
-    // Copies of resources are read-only, which would stop the temp dir being removed.
-    const QString common = m_dir.filePath(QStringLiteral("kes_common.slang"));
-    QFile::copy(QStringLiteral(":/preview/kes_common.slang"), common);
-    QFile::setPermissions(common, QFile::ReadOwner | QFile::WriteOwner);
+}
+
+QString PreviewCompiler::engineShaderDir()
+{
+    const QString deployed = QCoreApplication::applicationDirPath() + QStringLiteral("/content/engine/shaders");
+    if (QFile::exists(deployed + QStringLiteral("/kes_common.slang")))
+        return deployed;
+    return QDir::cleanPath(QStringLiteral(FORGE_SOURCE_DIR "/../../engine/shaders"));
 }
 
 void PreviewCompiler::compile(const QString& source)
@@ -40,7 +36,10 @@ void PreviewCompiler::start()
         return;
     }
 
-    QFile f(m_dir.filePath(QStringLiteral("preview.slang")));
+    // A new name every compile: the renderer caches programs per shader asset.
+    const QString base = m_dir.filePath(QStringLiteral("preview%1").arg(++m_serial));
+    m_current = base + QStringLiteral(".slang");
+    QFile f(m_current);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         emit failed(QStringLiteral("Could not write the preview shader: ") + f.errorString());
         return;
@@ -48,12 +47,32 @@ void PreviewCompiler::start()
     f.write(m_pending.toUtf8());
     f.close();
 
-    m_running = 2;
-    launch("vsMain", "vertex", "preview.vert");
-    launch("psMain", "fragment", "preview.frag");
+    struct Stage { const char* entry; const char* slangStage; const char* suffix; };
+    const Stage stages[] = {{"vsMain", "vertex", "vs"}, {"psMain", "fragment", "ps"}};
+    QStringList formats{QStringLiteral("spirv")};
+#ifdef Q_OS_WIN
+    formats << QStringLiteral("dxbc");
+#endif
+    const QString include = engineShaderDir();
+    m_running = int(std::size(stages)) * int(formats.size());
+    for (const Stage& stage : stages) {
+        for (const QString& format : formats) {
+            const bool spirv = format == QLatin1String("spirv");
+            QStringList args{m_current, QStringLiteral("-entry"), QString::fromLatin1(stage.entry),
+                             QStringLiteral("-stage"), QString::fromLatin1(stage.slangStage),
+                             QStringLiteral("-target"), format, QStringLiteral("-profile"),
+                             spirv ? QStringLiteral("spirv_1_3") : QString::fromLatin1(stage.suffix) + QStringLiteral("_5_0"),
+                             spirv ? QStringLiteral("-DKES_TARGET_SPIRV=1") : QStringLiteral("-DKES_TARGET_DXBC=1"),
+                             QStringLiteral("-matrix-layout-row-major"), QStringLiteral("-O2"),
+                             QStringLiteral("-I"), include,
+                             QStringLiteral("-o"),
+                             base + QLatin1Char('.') + QString::fromLatin1(stage.suffix) + (spirv ? QStringLiteral(".spv") : QStringLiteral(".dxbc"))};
+            launch(args);
+        }
+    }
 }
 
-void PreviewCompiler::launch(const char* entry, const char* stage, const char* output)
+void PreviewCompiler::launch(const QStringList& args)
 {
     auto* p = new QProcess(this);
     p->setWorkingDirectory(m_dir.path());
@@ -73,14 +92,7 @@ void PreviewCompiler::launch(const char* entry, const char* stage, const char* o
         stageDone();
     });
 
-    p->start(m_slangc, {QStringLiteral("preview.slang"),
-                        QStringLiteral("-entry"), QString::fromLatin1(entry),
-                        QStringLiteral("-stage"), QString::fromLatin1(stage),
-                        QStringLiteral("-target"), QStringLiteral("glsl"),
-                        QStringLiteral("-profile"), QStringLiteral("glsl_450"),
-                        QStringLiteral("-matrix-layout-row-major"),
-                        QStringLiteral("-I"), m_dir.path(),
-                        QStringLiteral("-o"), QString::fromLatin1(output)});
+    p->start(m_slangc, args);
 }
 
 void PreviewCompiler::stageDone()
@@ -95,8 +107,7 @@ void PreviewCompiler::stageDone()
         emit failed(m_log);
         return;
     }
-    emit compiled(readText(m_dir.filePath(QStringLiteral("preview.vert"))),
-                  readText(m_dir.filePath(QStringLiteral("preview.frag"))));
+    emit compiled(m_current);
 }
 
 } // namespace sne

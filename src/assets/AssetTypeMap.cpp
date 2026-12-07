@@ -31,12 +31,7 @@ const QMap<QString, QString> kAssetEditors = {
 const QStringList kToolSearchDirs = {
     ".",
     "tools",
-    "../out/build/dev/tools/modelImporter/Debug",
-    "../out/build/dev/tools/modelImporter/Release",
-    "../out/build/dev/tools/modelImporter/RelWithDebInfo",
 };
-
-const QString kImporterProgram = "model-importer";
 
 const QList<ImportRule> kImportRules = {
     { "Models and animations", { "fbx", "gltf", "glb", "obj" }, "kmodel", "meshes" },

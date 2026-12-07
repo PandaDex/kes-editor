@@ -1,61 +1,54 @@
 #pragma once
 
-#include "PreviewRenderer.h"
+#include "MaterialSettings.h"
+#include "engineview/EngineWidget.h"
 
-#include <QElapsedTimer>
-#include <QImage>
-#include <QOpenGLWidget>
 #include <QPoint>
 #include <QTimer>
-#include <array>
 
 namespace sne {
 
-class PreviewWidget : public QOpenGLWidget {
+enum class PreviewShape { Sphere, Cube, Plane, Torus };
+
+// The material on a preview shape, drawn by the engine with the compiled graph shader.
+class PreviewWidget : public EngineWidget {
     Q_OBJECT
 public:
     explicit PreviewWidget(QWidget* parent = nullptr);
     ~PreviewWidget() override;
 
-    void setProgram(const QString& vertexGlsl, const QString& fragmentGlsl);
+    // Absolute .slang path with the engine binaries beside it (PreviewCompiler::compiled).
+    void setShader(const QString& sourcePath);
     void setShape(PreviewShape shape);
+    // Texture paths are content-relative, like in a .mat.
     void setMaterial(const MaterialSettings& material);
-    void setTexture(int slot, const QImage& image);
+    void setContentRoot(const QString& root);
     void setAnimated(bool animated);
 
-signals:
-    void shaderRejected(const QString& log);
-    void rendererFailed(const QString& log);
-
 protected:
-    void initializeGL() override;
-    void paintGL() override;
+    void prepareFrame(float dt, EngineDebugGeometry& debug, EngineView::Overlay& overlay) override;
     void mousePressEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void wheelEvent(QWheelEvent* e) override;
 
 private:
-    void releaseGL();
-    QVector3D eye() const;
+    void rebuild();
 
-    PreviewRenderer m_renderer;
-    bool m_ready = false;
-
-    // Kept so everything can be re-applied if the context is recreated, and
-    // so calls before the first paint or without a current context can wait.
-    QString m_vertex, m_fragment;
+    QString m_shaderPath;
     PreviewShape m_shape = PreviewShape::Sphere;
-    std::array<QImage, MaterialSlotCount> m_images;
-    bool m_programDirty = false;
-    bool m_shapeDirty = false;
-    std::array<bool, MaterialSlotCount> m_imageDirty{};
+    MaterialSettings m_material;
+    bool m_dirty = true;
+    bool m_meshDirty = true;
+    bool m_stageReady = false;
+    quint32 m_mesh = 0;
+    quint32 m_shader = 0;
+    QString m_shaderHandlePath;
 
     float m_yaw = 0.6f;
     float m_pitch = 0.3f;
     float m_distance = 3.6f;
     QPoint m_lastMouse;
     QTimer m_frameTimer;
-    QElapsedTimer m_clock;
 };
 
 } // namespace sne

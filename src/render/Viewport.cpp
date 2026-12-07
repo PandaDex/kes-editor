@@ -1,20 +1,24 @@
 #include "render/Viewport.h"
 #include "core/EditorContext.h"
 #include "core/ModelCache.h"
+#include "engineview/EngineScene.h"
+#include "engineview/EngineView.h"
 #include "tools/AssetDrop.h"
 #include "tools/MaterialTool.h"
 #include "ui/AssetDrag.h"
-#include <QDragEnterEvent>
-#include <QDropEvent>
 #include <QApplication>
 #include <QCursor>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
-#include <QLineF>
 #include <QKeyEvent>
+#include <QLineF>
 #include <QMouseEvent>
+#include <QOpenGLWidget>
 #include <QPainter>
+#include <QPointer>
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
@@ -23,13 +27,92 @@ namespace
 {
     const QColor kOrange(245, 181, 74); // kes::style accent
     constexpr float kDeg2Rad = 3.14159265358979f / 180.f;
+
+    void appendDebug(EngineDebugGeometry &out, const QVector<Vertex> &vertices, bool triangles, float occludedAlpha)
+    {
+        if (vertices.isEmpty())
+            return;
+        EngineDebugBatch batch;
+        batch.triangles = triangles;
+        batch.first = int(out.vertices.size());
+        batch.count = int(vertices.size());
+        batch.occludedAlpha = occludedAlpha;
+        auto byte = [](float v)
+        { return uint8_t(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+        for (const Vertex &v : vertices)
+            out.vertices.push_back({v.x, v.y, v.z, {byte(v.r), byte(v.g), byte(v.b), byte(v.a)}});
+        out.batches.push_back(batch);
+    }
+
+    // Smallest rectangle holding every non-transparent pixel (premultiplied: transparent is 0).
+    QRect paintedBounds(const QImage &image)
+    {
+        int minX = image.width(), minY = image.height(), maxX = -1, maxY = -1;
+        for (int y = 0; y < image.height(); ++y)
+        {
+            const auto *row = reinterpret_cast<const quint32 *>(image.constScanLine(y));
+            int first = -1, last = -1;
+            for (int x = 0; x < image.width(); ++x)
+            {
+                if (row[x])
+                {
+                    if (first < 0)
+                        first = x;
+                    last = x;
+                }
+            }
+            if (first < 0)
+                continue;
+            minX = std::min(minX, first);
+            maxX = std::max(maxX, last);
+            minY = std::min(minY, y);
+            maxY = y;
+        }
+        return maxX < 0 ? QRect() : QRect(QPoint(minX, minY), QPoint(maxX, maxY));
+    }
+
+    // Engine log lines go to the Console of the context that last started a 3D view.
+    QPointer<EditorContext> gLogContext;
 }
 
-Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGLWidget(parent), m_ctx(ctx)
+class ViewportCanvas : public QOpenGLWidget
+{
+public:
+    explicit ViewportCanvas(Viewport *vp) : QOpenGLWidget(vp), m_vp(vp)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+protected:
+    void initializeGL() override { m_vp->initializeGL(); }
+    void paintGL() override { m_vp->paintGL(); }
+
+private:
+    Viewport *m_vp;
+};
+
+Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QWidget(parent), m_ctx(ctx)
 {
     m_cam.kind = kind;
     if (kind != ViewKind::Perspective)
+    {
         m_cam.zoom = 0.35f;
+        m_canvas = new ViewportCanvas(this);
+    }
+    else
+    {
+        // The engine presents straight into this widget's own native window.
+        setAttribute(Qt::WA_DontCreateNativeAncestors);
+        setAttribute(Qt::WA_NativeWindow);
+        setAttribute(Qt::WA_PaintOnScreen);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setAttribute(Qt::WA_OpaquePaintEvent);
+        m_animationTimer.setSingleShot(true);
+        m_animationTimer.setTimerType(Qt::PreciseTimer);
+        connect(&m_animationTimer, &QTimer::timeout, this, [this]
+                { update(); });
+    }
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
     setAcceptDrops(true);
@@ -38,29 +121,23 @@ Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGL
 
     auto refresh = [this]
     { update(); };
+    auto reloadAssets = [this]
+    {
+        invalidateEngineAssets();
+        markSceneDirty();
+    };
     connect(ctx->doc(), &MapDocument::objectsChanged, this, [this]
-            { m_sceneDirty = true; update(); });
+            { markSceneDirty(); });
     connect(ctx->doc(), &MapDocument::selectionChanged, this, refresh);
     connect(ctx, &EditorContext::gridChanged, this, refresh);
     connect(ctx, &EditorContext::activeViewportChanged, this, refresh);
     connect(ctx->registry(), &EntityRegistry::changed, this, [this]
-            { m_sceneDirty = true; update(); });
-    connect(ctx, &EditorContext::projectDirChanged, this, [this]
-            { m_sceneDirty = true; update(); });
-    connect(ctx->materials(), &MaterialLibrary::changed, this, [this]
-            {
-        if (context())
-        {
-            makeCurrent();
-            m_materials.releaseTextures();
-            doneCurrent();
-        }
-        m_sceneDirty = true;
-        update(); });
+            { markSceneDirty(); });
+    connect(ctx, &EditorContext::projectDirChanged, this, reloadAssets);
+    connect(ctx->materials(), &MaterialLibrary::changed, this, reloadAssets);
+    connect(ctx->models(), &ModelCache::changed, this, reloadAssets);
     connect(ctx, &EditorContext::shadingModeChanged, this, [this]
-            { if (!isOrtho()) update(); });
-    connect(ctx->models(), &ModelCache::changed, this, [this]
-            { m_sceneDirty = true; update(); });
+            { if (!isOrtho()) markSceneDirty(); });
     connect(ctx, &EditorContext::focusRequested, this, [this](const AABB &b)
             { m_cam.focus(b); update(); });
 
@@ -70,20 +147,38 @@ Viewport::Viewport(EditorContext *ctx, ViewKind kind, QWidget *parent) : QOpenGL
 
 Viewport::~Viewport()
 {
-    // GL objects must be released with this widget's context current.
-    if (context())
+    m_engine.reset();
+    m_engineScene.reset();
+    // GL objects must be released with the canvas context current.
+    if (m_canvas && m_canvas->context())
     {
-        makeCurrent();
-        m_materials.release();
-        m_vbo.destroy();
-        m_sceneVbo.destroy();
-        m_vao.destroy();
-        m_prog.removeAllShaders();
-        m_overlayProg.removeAllShaders();
-        if (m_overlayTex)
-            glDeleteTextures(1, &m_overlayTex);
-        doneCurrent();
+        m_canvas->makeCurrent();
+        releaseGL();
+        m_canvas->doneCurrent();
     }
+}
+
+void Viewport::update()
+{
+    QWidget::update();
+    if (m_canvas)
+        m_canvas->update();
+}
+
+void Viewport::markSceneDirty()
+{
+    m_sceneDirty = true;
+    update();
+}
+
+QPaintEngine *Viewport::paintEngine() const
+{
+    return isOrtho() ? QWidget::paintEngine() : nullptr;
+}
+
+QSize Viewport::pixelSize() const
+{
+    return (QSizeF(size()) * devicePixelRatioF()).toSize();
 }
 
 QString Viewport::title() const
@@ -100,6 +195,23 @@ QString Viewport::title() const
         return tr("3D Perspective");
     }
 }
+
+void Viewport::resizeEvent(QResizeEvent *e)
+{
+    QWidget::resizeEvent(e);
+    if (m_canvas)
+        m_canvas->setGeometry(rect());
+    else
+        update();
+}
+
+void Viewport::paintEvent(QPaintEvent *)
+{
+    if (!isOrtho())
+        renderEngineFrame();
+}
+
+// ---------------------------------------------------------------- 2D views (GL canvas)
 
 void Viewport::initializeGL()
 {
@@ -134,13 +246,21 @@ void Viewport::initializeGL()
     if (!m_overlayProg.link())
         m_ctx->log("Viewport overlay shader link failed: " + m_overlayProg.log(), LogLevel::Error);
 
-    QString materialLog;
-    if (!m_materials.initialize(&materialLog))
-        m_ctx->log("Viewport material shaders failed: " + materialLog, LogLevel::Error);
-
     m_vao.create();
     m_vbo.create();
     m_sceneVbo.create();
+}
+
+void Viewport::releaseGL()
+{
+    m_vbo.destroy();
+    m_sceneVbo.destroy();
+    m_vao.destroy();
+    m_prog.removeAllShaders();
+    m_overlayProg.removeAllShaders();
+    if (m_overlayTex)
+        glDeleteTextures(1, &m_overlayTex);
+    m_overlayTex = 0;
 }
 
 void Viewport::drawVerts(const QVector<Vertex> &v, GLenum mode)
@@ -171,269 +291,55 @@ void Viewport::drawCachedVerts(int first, int count, GLenum mode)
 void Viewport::rebuildSceneCache()
 {
     Batch scene;
-    m_pendingMaterialTris.clear();
-    drawScene(scene);
-
-    QVector<RenderVertex> meshVertices;
-    QVector<MaterialRenderer::Range> ranges;
-    for (auto it = m_pendingMaterialTris.cbegin(); it != m_pendingMaterialTris.cend(); ++it)
-    {
-        ranges.push_back({it.key(), int(meshVertices.size()), int(it.value().size())});
-        meshVertices += it.value();
-    }
-    m_pendingMaterialTris.clear();
-    m_materials.setGeometry(meshVertices, ranges);
-
-    QVector<Vertex> vertices;
-    const qsizetype total = scene.tris.size() + scene.lines.size() +
-                            scene.otris.size() + scene.olines.size();
-    vertices.reserve(int(total));
-    vertices += scene.tris;
-    m_sceneLineFirst = vertices.size();
-    m_sceneLineCount = scene.lines.size();
-    vertices += scene.lines;
-    m_sceneOverlayTriFirst = vertices.size();
-    m_sceneOverlayTriCount = scene.otris.size();
-    vertices += scene.otris;
-    m_sceneOverlayLineFirst = vertices.size();
-    m_sceneOverlayLineCount = scene.olines.size();
-    vertices += scene.olines;
-    m_sceneTriCount = scene.tris.size();
-
+    drawScene2D(scene);
+    m_sceneLineCount = int(scene.lines.size());
     m_sceneVbo.bind();
-    if (!vertices.isEmpty())
-        m_sceneVbo.allocate(vertices.constData(), int(vertices.size() * sizeof(Vertex)));
+    if (!scene.lines.isEmpty())
+        m_sceneVbo.allocate(scene.lines.constData(), int(scene.lines.size() * sizeof(Vertex)));
     m_sceneVbo.release();
     m_sceneDirty = false;
-}
-
-QColor Viewport::objectColor(const MapObject &o) const
-{
-    if (!o.classname.isEmpty())
-    {
-        if (const ClassDef *d = m_ctx->registry()->resolved(o.classname))
-        {
-            if (d->hasColor)
-                return d->color;
-        }
-        return o.solid ? QColor(0, 120, 220) : QColor(255, 0, 255);
-    }
-    return o.solid ? QColor(190, 190, 195) : QColor(80, 160, 255);
-}
-
-bool Viewport::addMaterialFace(const BrushFace &f)
-{
-    if (f.material.isEmpty() || f.points.size() < 3)
-        return false;
-    const MaterialInfo *info = m_ctx->materials()->find(f.material);
-    if (!info)
-        return false;
-
-    const QVector3D n = f.normal();
-    const QSize size = info->textureSize();
-    QVector<RenderVertex> &out = m_pendingMaterialTris[f.material];
-    auto vertex = [&](const QVector3D &p)
-    {
-        const QVector2D uv = f.textureCoord(p, float(size.width()), float(size.height()));
-        out.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), uv.x(), uv.y(), 1.f, 1.f, 1.f, 1.f});
-    };
-    for (int i = 1; i + 1 < f.points.size(); ++i)
-    {
-        vertex(f.points[0]);
-        vertex(f.points[i]);
-        vertex(f.points[i + 1]);
-    }
-    return true;
-}
-
-QString Viewport::assetPath(const QString &path) const
-{
-    if (path.isEmpty())
-        return {};
-    const QFileInfo info(path);
-    return QDir::cleanPath(info.isAbsolute() ? info.absoluteFilePath()
-                                             : QDir(m_ctx->projectDir()).absoluteFilePath(path));
-}
-
-QString Viewport::entityAsset(const MapObject &o, bool sprite) const
-{
-    const QString objectPath = objectValue(o, sprite ? QStringLiteral("sprite") : QStringLiteral("model")).trimmed();
-    if (!objectPath.isEmpty())
-        return objectPath;
-    if (const ClassDef *def = m_ctx->registry()->resolved(o.classname))
-        return sprite ? def->sprite : def->model;
-    return {};
-}
-
-const ModelAsset *Viewport::entityModel(const MapObject &o) const
-{
-    if (o.solid)
-        return nullptr;
-    return m_ctx->models()->find(entityAsset(o, false));
-}
-
-AABB Viewport::objectBounds(const MapObject &o) const
-{
-    if (const ModelAsset *model = entityModel(o))
-    {
-        const AABB bounds = ModelCache::worldBounds(*model, ModelCache::placement(o));
-        if (bounds.valid())
-            return bounds;
-    }
-    return o.worldBounds();
-}
-
-// Same as the engine, per section: entity Material.<slot>, the slot's material, entity Material, the model's
-// default, white. Child sections come resolved and ignore the entity's materials.
-void Viewport::addModel(const MapObject &o, const ModelAsset &model)
-{
-    const QMatrix4x4 placement = ModelCache::placement(o);
-    const QMatrix4x4 normalPlacement = placement.inverted().transposed();
-    const auto knownMaterial = [&](const QString &material)
-    { return !material.isEmpty() && m_ctx->materials()->find(material) ? material : QString(); };
-    const auto addTriangles = [&](const QVector<ModelVertex> &vertices, const QVector<quint32> &indices,
-                                  const ModelSection &section, const QString &material)
-    {
-        QVector<RenderVertex> &out = m_pendingMaterialTris[material];
-        auto vertex = [&](const ModelVertex &v)
-        {
-            const QVector3D p = placement.map(v.position);
-            const QVector3D n = normalPlacement.mapVector(v.normal).normalized();
-            out.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), v.u, v.v, v.r, v.g, v.b, v.a});
-        };
-        // engine -> editor swaps two axes, so flip the winding to keep faces front-facing
-        const int end = std::min(int(indices.size()), section.firstIndex + section.indexCount);
-        for (int i = section.firstIndex; i + 2 < end; i += 3)
-        {
-            vertex(vertices[int(indices[i])]);
-            vertex(vertices[int(indices[i + 2])]);
-            vertex(vertices[int(indices[i + 1])]);
-        }
-    };
-
-    const QString entityMaterial = objectValue(o, "Material").trimmed();
-    const QString fallback = entityMaterial.isEmpty() ? model.defaultMaterial : entityMaterial;
-    for (const ModelSection &section : model.sections)
-    {
-        QString material = fallback;
-        if (section.slot >= 0 && section.slot < model.materialSlots.size())
-        {
-            const ModelSlot &slot = model.materialSlots[section.slot];
-            const QString override = objectValue(o, "Material." + slot.name).trimmed();
-            material = !override.isEmpty() ? override : !slot.material.isEmpty() ? slot.material : fallback;
-        }
-        addTriangles(model.vertices, model.indices, section, knownMaterial(material));
-    }
-    for (const ModelChildPart &child : model.children)
-    {
-        for (const ModelSection &section : child.sections)
-            addTriangles(child.vertices, child.indices, section, knownMaterial(section.material));
-    }
-}
-
-const QImage *Viewport::spriteImage(const QString &path)
-{
-    const QString resolved = assetPath(path);
-    if (resolved.isEmpty())
-        return nullptr;
-    auto found = m_spriteCache.constFind(resolved);
-    if (found != m_spriteCache.cend())
-        return &found.value();
-    if (m_failedSprites.contains(resolved))
-        return nullptr;
-
-    const QString suffix = QFileInfo(resolved).suffix().toLower();
-    if (suffix != "png" && suffix != "jpg" && suffix != "jpeg" && suffix != "bmp")
-    {
-        m_failedSprites.insert(resolved);
-        m_ctx->log(tr("Unsupported sprite image format (PNG, JPEG, or BMP only): %1").arg(resolved),
-                   LogLevel::Warning);
-        return nullptr;
-    }
-    QImage image(resolved);
-    if (image.isNull())
-    {
-        m_failedSprites.insert(resolved);
-        m_ctx->log(tr("Could not load sprite image (PNG, JPEG, or BMP): %1").arg(resolved), LogLevel::Warning);
-        return nullptr;
-    }
-    m_spriteCache.insert(resolved, image);
-    return &m_spriteCache[resolved];
 }
 
 void Viewport::paintGL()
 {
     m_cam.size = size();
     m_cam.update();
-    const bool ortho = isOrtho();
-    const ShadingMode shading = ortho ? ShadingMode::Shaded : m_ctx->shadingMode();
     if (m_sceneDirty)
         rebuildSceneCache();
-    if (shading == ShadingMode::Lit)
-        m_materials.prepareLit(*m_ctx->doc(), m_cam, m_ctx->materials(), defaultFramebufferObject(),
-                               size() * devicePixelRatioF());
 
-    if (ortho)
-        glClearColor(0.055f, 0.063f, 0.086f, 1.f);
-    else
-        glClearColor(0.15f, 0.17f, 0.21f, 1.f);
+    glClearColor(0.055f, 0.063f, 0.086f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     Batch b;
-    if (ortho)
-        drawGrid2D(b);
-    else
-        drawGrid3D(b);
+    drawGrid2D(b);
     drawSelection(b);
     if (Tool *t = m_ctx->tools()->current())
         t->draw(this, b);
 
     {
         QOpenGLVertexArrayObject::Binder vao(&m_vao);
-        if (shading == ShadingMode::Lit)
-            m_materials.drawSky(m_cam);
         m_prog.bind();
         m_prog.setUniformValue("uMvp", m_cam.viewProj);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        if (ortho)
-        {
-            glDisable(GL_DEPTH_TEST);
-        }
-        else
-        {
-            glEnable(GL_DEPTH_TEST);
-            glEnable(GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(1.f, 1.f);
-        }
-        drawCachedVerts(0, m_sceneTriCount, GL_TRIANGLES);
-        if (!ortho)
-        {
-            m_prog.release();
-            m_materials.draw(shading, m_cam, m_ctx->materials());
-            m_prog.bind();
-        }
-        drawVerts(b.tris, GL_TRIANGLES);
-        glDisable(GL_POLYGON_OFFSET_FILL);
-        drawCachedVerts(m_sceneLineFirst, m_sceneLineCount, GL_LINES);
-        drawVerts(b.lines, GL_LINES);
         glDisable(GL_DEPTH_TEST);
-        drawCachedVerts(m_sceneOverlayTriFirst, m_sceneOverlayTriCount, GL_TRIANGLES);
+        drawVerts(b.tris, GL_TRIANGLES);
+        drawCachedVerts(0, m_sceneLineCount, GL_LINES);
+        drawVerts(b.lines, GL_LINES);
         drawVerts(b.otris, GL_TRIANGLES);
-        drawCachedVerts(m_sceneOverlayLineFirst, m_sceneOverlayLineCount, GL_LINES);
         drawVerts(b.olines, GL_LINES);
         glDisable(GL_BLEND);
         m_vbo.release();
         m_sceneVbo.release();
         m_prog.release();
     }
-    drawOverlay();
+    drawOverlayGL();
 }
 
-void Viewport::drawOverlay()
+void Viewport::drawOverlayGL()
 {
     const qreal dpr = devicePixelRatioF();
-    const QSize pixels = (QSizeF(size()) * dpr).toSize();
+    const QSize pixels = pixelSize();
     if (pixels.isEmpty())
         return;
     if (m_overlayImage.size() != pixels)
@@ -442,7 +348,7 @@ void Viewport::drawOverlay()
     m_overlayImage.fill(Qt::transparent);
     {
         QPainter p(&m_overlayImage);
-        paintOverlay(p);
+        paintOverlay(p, true);
     }
 
     if (!m_overlayTex)
@@ -514,6 +420,332 @@ void Viewport::drawGrid2D(Batch &b)
     b.line(P(x0, 0), P(x1, 0), axisCol[h]);
 }
 
+void Viewport::drawScene2D(Batch &b)
+{
+    const MapDocument *doc = m_ctx->doc();
+    for (const auto &kvp : doc->objects())
+    {
+        const MapObject &o = kvp.second;
+        if (!doc->isVisible(o))
+            continue;
+        const QColor col = objectColor(o);
+        if (o.solid)
+        {
+            for (const Brush &br : o.worldBrushes())
+                b.brushEdges(br, col);
+            continue;
+        }
+        // 2D views show a model as its bounds
+        const AABB bb = objectBounds(o);
+        const bool hasSprite = spriteImage(entityAsset(o, true)) != nullptr;
+        if (!hasSprite)
+            b.wireBox(bb, col);
+        if (!hasSprite && !entityModel(o))
+        {
+            const float cp = std::cos(o.angles.x() * kDeg2Rad);
+            const QVector3D dir(cp * std::cos(o.angles.y() * kDeg2Rad), cp * std::sin(o.angles.y() * kDeg2Rad), std::sin(o.angles.x() * kDeg2Rad));
+            const QVector3D sz = bb.size();
+            b.line(o.origin, o.origin + dir * (std::max({sz.x(), sz.y(), sz.z()}) * 0.5f + 12.f), col.lighter(160));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 3D view (engine)
+
+void Viewport::invalidateEngineAssets()
+{
+    if (isOrtho())
+        return;
+    EngineScene::setContentRoot(m_ctx->projectDir());
+    if (m_engineScene)
+        m_engineScene->reloadAssets();
+}
+
+QString Viewport::engineClassFor(const MapObject &o) const
+{
+    QStringList queue{o.classname};
+    QSet<QString> seen;
+    while (!queue.isEmpty())
+    {
+        const QString name = queue.takeFirst();
+        if (name.isEmpty() || seen.contains(name))
+            continue;
+        seen.insert(name);
+        if (EngineScene::isRenderClass(name))
+            return name;
+        if (const ClassDef *def = m_ctx->registry()->resolved(name))
+            queue += def->bases;
+    }
+    return {};
+}
+
+void Viewport::rebuildEngineScene()
+{
+    const MapDocument *doc = m_ctx->doc();
+    EngineSceneDesc desc;
+    Batch helpers;
+    for (const auto &kvp : doc->objects())
+    {
+        const MapObject &o = kvp.second;
+        if (!doc->isVisible(o))
+            continue;
+        const QColor col = objectColor(o);
+
+        if (o.solid)
+        {
+            QHash<QString, int> groups; // material ("" + color) -> index in desc.brushes
+            for (const Brush &br : o.worldBrushes())
+            {
+                for (const BrushFace &f : br.faces)
+                {
+                    if (f.points.size() < 3)
+                        continue;
+                    const MaterialInfo *info = f.material.isEmpty() ? nullptr : m_ctx->materials()->find(f.material);
+                    const QString key = info ? f.material : QString();
+                    auto found = groups.constFind(key);
+                    int index = found != groups.cend() ? found.value() : -1;
+                    if (index < 0)
+                    {
+                        index = int(desc.brushes.size());
+                        groups.insert(key, index);
+                        EngineBrushGroup group;
+                        group.object = o.id;
+                        group.material = key;
+                        group.color = col;
+                        desc.brushes.push_back(group);
+                    }
+                    EngineBrushGroup &group = desc.brushes[index];
+                    const QSize texSize = info ? m_ctx->materials()->textureSize(f.material) : QSize(64, 64);
+                    const QVector3D n = f.normal();
+                    const quint32 base = quint32(group.vertices.size() / 8);
+                    for (const QVector3D &p : f.points)
+                    {
+                        const QVector2D uv = f.textureCoord(p, float(texSize.width()), float(texSize.height()));
+                        group.vertices << p.x() << p.y() << p.z() << n.x() << n.y() << n.z() << uv.x() << uv.y();
+                    }
+                    for (int i = 1; i + 1 < f.points.size(); ++i)
+                        group.indices << base << base + quint32(i) << base + quint32(i + 1);
+                }
+                helpers.brushEdges(br, QColor(15, 15, 15, 170));
+            }
+        }
+        else
+        {
+            const bool hasSprite = spriteImage(entityAsset(o, true)) != nullptr;
+            const ModelAsset *model = hasSprite ? nullptr : entityModel(o);
+            if (!hasSprite && !model)
+            {
+                const AABB bb = objectBounds(o);
+                desc.boxes.push_back({bb.mn, bb.mx, col.darker(110)});
+                helpers.wireBox(bb, col.lighter(150));
+                const float cp = std::cos(o.angles.x() * kDeg2Rad);
+                const QVector3D dir(cp * std::cos(o.angles.y() * kDeg2Rad), cp * std::sin(o.angles.y() * kDeg2Rad), std::sin(o.angles.x() * kDeg2Rad));
+                const QVector3D sz = bb.size();
+                helpers.line(o.origin, o.origin + dir * (std::max({sz.x(), sz.y(), sz.z()}) * 0.5f + 12.f), col.lighter(160));
+            }
+        }
+
+        QString engineClass = engineClassFor(o);
+        const bool modelClass = engineClass == "StaticMeshEntity" || engineClass == "SkinnedModelEntity";
+        const QString modelPath = o.solid ? QString() : entityAsset(o, false);
+        if (engineClass.isEmpty() && !o.solid && entityModel(o))
+            engineClass = QStringLiteral("StaticMeshEntity"); // a game class the editor only knows by its model
+        if (engineClass.isEmpty())
+            continue;
+        EngineEntityDesc entity;
+        entity.engineClass = engineClass;
+        entity.solid = o.solid;
+        entity.origin = o.origin;
+        entity.angles = o.angles;
+        entity.size = o.maxs - o.mins;
+        for (auto it = o.kv.cbegin(); it != o.kv.cend(); ++it)
+            entity.keyValues.push_back({it.key(), it.value()});
+        if ((modelClass || engineClass == "StaticMeshEntity") && !modelPath.isEmpty() &&
+            objectValue(o, QStringLiteral("Model")).trimmed().isEmpty())
+            entity.keyValues.push_back({QStringLiteral("Model"), modelPath});
+        desc.entities.push_back(entity);
+    }
+
+    m_engineScene->build(desc, m_ctx->shadingMode() == ShadingMode::Lit     ? EngineShading::Lit
+                               : m_ctx->shadingMode() == ShadingMode::Unlit ? EngineShading::Unlit
+                                                                            : EngineShading::Shaded);
+    m_sceneDebug = {};
+    appendDebug(m_sceneDebug, helpers.lines, false, 0.f);
+    m_sceneDirty = false;
+}
+
+void Viewport::renderEngineFrame()
+{
+    if (m_engineFailed || !isVisible())
+        return;
+    const QSize pixels = pixelSize();
+    if (pixels.isEmpty())
+        return;
+    if (!m_engine)
+    {
+        gLogContext = m_ctx;
+        EngineView::setLogSink([](const QString &text)
+                               { QMetaObject::invokeMethod(qApp, [text]
+                                                           { if (gLogContext) gLogContext->log(QStringLiteral("Engine: ") + text); }, Qt::QueuedConnection); });
+        EngineScene::setContentRoot(m_ctx->projectDir());
+        m_engine = std::make_unique<EngineView>();
+        QString error;
+        if (!m_engine->init(quintptr(winId()), EngineView::nativeDisplay(), pixels, &error))
+        {
+            m_engine.reset();
+            m_engineFailed = true;
+            m_ctx->log(tr("3D view: %1").arg(error), LogLevel::Error);
+            return;
+        }
+        m_frameClock.start();
+    }
+    m_engine->resize(pixels);
+    if (!m_engineScene)
+        m_engineScene = std::make_unique<EngineScene>();
+
+    m_cam.size = size();
+    m_cam.update();
+    if (m_sceneDirty)
+        rebuildEngineScene();
+
+    const float aspect = float(std::max(1, width())) / float(std::max(1, height()));
+    EngineViewCamera camera;
+    camera.position = m_cam.pos;
+    camera.yawDegrees = m_cam.yaw;
+    camera.pitchDegrees = m_cam.pitch;
+    camera.fovYDegrees = std::min(2.f * std::atan(std::tan(m_cam.fovH * kDeg2Rad * 0.5f) / aspect) / kDeg2Rad, 150.f);
+    const float dt = std::min(0.1f, float(m_frameClock.restart()) / 1000.f);
+    m_engineScene->prepareFrame(camera, dt);
+
+    Batch b;
+    drawGrid3D(b);
+    drawSelection(b);
+    if (Tool *t = m_ctx->tools()->current())
+        t->draw(this, b);
+    EngineDebugGeometry debug = m_sceneDebug;
+    appendDebug(debug, b.tris, true, 0.f);
+    appendDebug(debug, b.lines, false, 0.f);
+    appendDebug(debug, b.otris, true, 1.f);
+    appendDebug(debug, b.olines, false, 1.f);
+
+    const qreal dpr = devicePixelRatioF();
+    if (m_overlayImage.size() != pixels)
+        m_overlayImage = QImage(pixels, QImage::Format_RGBA8888_Premultiplied);
+    m_overlayImage.setDevicePixelRatio(dpr);
+    m_overlayImage.fill(Qt::transparent);
+    {
+        QPainter p(&m_overlayImage);
+        paintOverlay(p, false);
+    }
+    EngineView::Overlay overlay;
+    const QRect painted = paintedBounds(m_overlayImage);
+    if (!painted.isEmpty())
+    {
+        overlay.image = m_overlayImage.copy(painted);
+        overlay.image.setDevicePixelRatio(1.0);
+        overlay.position = painted.topLeft();
+    }
+    if (m_ctx->activeViewport() == this)
+    {
+        const int w = pixels.width(), h = pixels.height(), t = std::max(1, int(std::round(2 * dpr)));
+        overlay.solidRects = {QRect(0, 0, w, t), QRect(0, h - t, w, t), QRect(0, t, t, h - 2 * t), QRect(w - t, t, t, h - 2 * t)};
+        overlay.solidColor = QColor(245, 181, 74, 210);
+    }
+    m_engine->render(*m_engineScene, debug, overlay);
+
+    const QString fatal = m_engine->fatalError();
+    if (!fatal.isEmpty() && !m_engineErrorReported)
+    {
+        m_engineErrorReported = true;
+        m_ctx->log(tr("3D view: %1").arg(fatal), LogLevel::Error);
+    }
+    if (m_engineScene->hasAnimatedContent() && !m_animationTimer.isActive())
+        m_animationTimer.start(std::max(0, 16 - int(m_frameClock.elapsed())));
+}
+
+// ---------------------------------------------------------------- shared
+
+QColor Viewport::objectColor(const MapObject &o) const
+{
+    if (!o.classname.isEmpty())
+    {
+        if (const ClassDef *d = m_ctx->registry()->resolved(o.classname))
+        {
+            if (d->hasColor)
+                return d->color;
+        }
+        return o.solid ? QColor(0, 120, 220) : QColor(255, 0, 255);
+    }
+    return o.solid ? QColor(190, 190, 195) : QColor(80, 160, 255);
+}
+
+QString Viewport::assetPath(const QString &path) const
+{
+    if (path.isEmpty())
+        return {};
+    const QFileInfo info(path);
+    return QDir::cleanPath(info.isAbsolute() ? info.absoluteFilePath()
+                                             : QDir(m_ctx->projectDir()).absoluteFilePath(path));
+}
+
+QString Viewport::entityAsset(const MapObject &o, bool sprite) const
+{
+    const QString objectPath = objectValue(o, sprite ? QStringLiteral("sprite") : QStringLiteral("model")).trimmed();
+    if (!objectPath.isEmpty())
+        return objectPath;
+    if (const ClassDef *def = m_ctx->registry()->resolved(o.classname))
+        return sprite ? def->sprite : def->model;
+    return {};
+}
+
+const ModelAsset *Viewport::entityModel(const MapObject &o) const
+{
+    if (o.solid)
+        return nullptr;
+    return m_ctx->models()->find(entityAsset(o, false));
+}
+
+AABB Viewport::objectBounds(const MapObject &o) const
+{
+    if (const ModelAsset *model = entityModel(o))
+    {
+        const AABB bounds = ModelCache::worldBounds(*model, ModelCache::placement(o));
+        if (bounds.valid())
+            return bounds;
+    }
+    return o.worldBounds();
+}
+
+const QImage *Viewport::spriteImage(const QString &path)
+{
+    const QString resolved = assetPath(path);
+    if (resolved.isEmpty())
+        return nullptr;
+    auto found = m_spriteCache.constFind(resolved);
+    if (found != m_spriteCache.cend())
+        return &found.value();
+    if (m_failedSprites.contains(resolved))
+        return nullptr;
+
+    const QString suffix = QFileInfo(resolved).suffix().toLower();
+    if (suffix != "png" && suffix != "jpg" && suffix != "jpeg" && suffix != "bmp")
+    {
+        m_failedSprites.insert(resolved);
+        m_ctx->log(tr("Unsupported sprite image format (PNG, JPEG, or BMP only): %1").arg(resolved),
+                   LogLevel::Warning);
+        return nullptr;
+    }
+    QImage image(resolved);
+    if (image.isNull())
+    {
+        m_failedSprites.insert(resolved);
+        m_ctx->log(tr("Could not load sprite image (PNG, JPEG, or BMP): %1").arg(resolved), LogLevel::Warning);
+        return nullptr;
+    }
+    m_spriteCache.insert(resolved, image);
+    return &m_spriteCache[resolved];
+}
+
 void Viewport::drawGrid3D(Batch &b)
 {
     const float s = float(std::max(64, m_ctx->gridSize()));
@@ -528,67 +760,6 @@ void Viewport::drawGrid3D(Batch &b)
     b.line({-R, 0, 0}, {R, 0, 0}, QColor(230, 70, 70, 200));
     b.line({0, -R, 0}, {0, R, 0}, QColor(80, 200, 80, 200));
     b.line({0, 0, 0}, {0, 0, R}, QColor(80, 130, 240, 200));
-}
-
-void Viewport::drawScene(Batch &b)
-{
-    const MapDocument *doc = m_ctx->doc();
-    const bool ortho = isOrtho();
-    for (const auto &kvp : doc->objects())
-    {
-        const MapObject &o = kvp.second;
-        if (!doc->isVisible(o))
-            continue;
-        const QColor col = objectColor(o);
-        const bool isPoint = !o.solid;
-        const bool hasSprite = isPoint && spriteImage(entityAsset(o, true));
-        const ModelAsset *model = isPoint && !hasSprite ? entityModel(o) : nullptr;
-        const AABB bb = objectBounds(o);
-
-        if (o.solid)
-        {
-            for (const Brush &br : o.worldBrushes())
-            {
-                if (ortho)
-                    b.brushEdges(br, col);
-                else
-                {
-                    for (const BrushFace &f : br.faces)
-                    {
-                        if (addMaterialFace(f))
-                            continue;
-                        const float shade = Batch::faceShade(f.normal());
-                        for (int i = 1; i + 1 < f.points.size(); ++i)
-                            b.tri(f.points[0], f.points[i], f.points[i + 1], col, false, shade);
-                    }
-                    b.brushEdges(br, QColor(15, 15, 15, 170));
-                }
-            }
-            continue;
-        }
-        if (!hasSprite && (!model || ortho))
-        {
-            // 2D views show a model as its bounds
-            if (ortho)
-                b.wireBox(bb, col);
-            else
-            {
-                b.solidBox(bb, col.darker(110));
-                b.wireBox(bb, col.lighter(150));
-            }
-        }
-        else if (model && !ortho)
-        {
-            addModel(o, *model);
-        }
-        if (isPoint && !hasSprite && !model)
-        {
-            const float cp = std::cos(o.angles.x() * kDeg2Rad);
-            const QVector3D dir(cp * std::cos(o.angles.y() * kDeg2Rad), cp * std::sin(o.angles.y() * kDeg2Rad), std::sin(o.angles.x() * kDeg2Rad));
-            const QVector3D sz = bb.size();
-            b.line(o.origin, o.origin + dir * (std::max({sz.x(), sz.y(), sz.z()}) * 0.5f + 12.f), col.lighter(160));
-        }
-    }
 }
 
 void Viewport::drawSelection(Batch &b)
@@ -624,7 +795,7 @@ void Viewport::drawSelection(Batch &b)
     }
 }
 
-void Viewport::paintOverlay(QPainter &p)
+void Viewport::paintOverlay(QPainter &p, bool border)
 {
     p.setRenderHint(QPainter::TextAntialiasing);
     QFont f = font();
@@ -704,7 +875,7 @@ void Viewport::paintOverlay(QPainter &p)
             height /= aspect;
         p.drawImage(QRectF(center.x() - width * 0.5f, center.y() - height * 0.5f, width, height), *image);
     }
-    if (active)
+    if (active && border)
     {
         p.setPen(QPen(QColor(245, 181, 74, 210), 2));
         p.setBrush(Qt::NoBrush);
@@ -781,13 +952,13 @@ bool Viewport::pickPoint(const QPointF &p, QVector3D &out) const
 
 void Viewport::enterEvent(QEnterEvent *e)
 {
-    QOpenGLWidget::enterEvent(e);
+    QWidget::enterEvent(e);
     setFocus();
 }
 
 void Viewport::focusOutEvent(QFocusEvent *e)
 {
-    QOpenGLWidget::focusOutEvent(e);
+    QWidget::focusOutEvent(e);
 
     m_keys.clear();
     m_space = false;
@@ -995,7 +1166,7 @@ void Viewport::keyPressEvent(QKeyEvent *e)
         m_keys.insert(e->key());
     if (Tool *t = m_ctx->tools()->current())
         t->keyPress(this, e);
-    QOpenGLWidget::keyPressEvent(e);
+    QWidget::keyPressEvent(e);
 }
 
 void Viewport::keyReleaseEvent(QKeyEvent *e)
@@ -1010,7 +1181,7 @@ void Viewport::keyReleaseEvent(QKeyEvent *e)
     }
     if (!e->isAutoRepeat())
         m_keys.remove(e->key());
-    QOpenGLWidget::keyReleaseEvent(e);
+    QWidget::keyReleaseEvent(e);
 }
 
 void Viewport::flyTick()

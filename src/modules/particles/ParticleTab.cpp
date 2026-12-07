@@ -486,7 +486,7 @@ namespace kpe
         if (root != m_contentRoot)
         {
             m_contentRoot = root;
-            m_view->clearAssetCache();
+            m_view->setContentRoot(root);
         }
     }
 

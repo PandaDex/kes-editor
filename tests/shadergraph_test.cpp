@@ -2,9 +2,13 @@
 #include "modules/shaderGraph/GraphModel.h"
 #include "modules/shaderGraph/KesProject.h"
 #include "modules/shaderGraph/MaterialExport.h"
+#include "modules/shaderGraph/PreviewCompiler.h"
 #include "modules/shaderGraph/SlangCodeGen.h"
 
 #include <QCoreApplication>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QTimer>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -406,6 +410,40 @@ static void testKitchenSink(const QString& dumpDir)
     }
 }
 
+// The preview compiles the exported engine shader with the engine's real headers.
+static void testPreviewCompilesForEngine()
+{
+    const QString slangc = findSlangc({QStringLiteral(FORGE_SOURCE_DIR)});
+    if (slangc.isEmpty()) {
+        std::cout << "skipped testPreviewCompilesForEngine: slangc not found" << std::endl;
+        return;
+    }
+    GraphModel m;
+    buildExampleGraph(m);
+    const CodeGenResult r = SlangCodeGen::generate(m, QStringLiteral("Preview"), ShaderTarget::KesEngine);
+    CHECK(r.ok);
+
+    PreviewCompiler compiler;
+    compiler.setSlangc(slangc);
+    QString source, log;
+    QEventLoop loop;
+    QObject::connect(&compiler, &PreviewCompiler::compiled, &loop, [&](const QString& path) { source = path; loop.quit(); });
+    QObject::connect(&compiler, &PreviewCompiler::failed, &loop, [&](const QString& text) { log = text; loop.quit(); });
+    QTimer::singleShot(120000, &loop, &QEventLoop::quit);
+    compiler.compile(r.code);
+    loop.exec();
+    if (!log.isEmpty()) std::cout << log.toStdString() << std::endl;
+    CHECK(log.isEmpty());
+    CHECK(!source.isEmpty());
+    const QString base = source.chopped(6); // ".slang"
+    CHECK(QFileInfo::exists(base + ".vs.spv"));
+    CHECK(QFileInfo::exists(base + ".ps.spv"));
+#ifdef Q_OS_WIN
+    CHECK(QFileInfo::exists(base + ".vs.dxbc"));
+    CHECK(QFileInfo::exists(base + ".ps.dxbc"));
+#endif
+}
+
 static void testNoOutput()
 {
     GraphModel m;
@@ -470,6 +508,7 @@ int main(int argc, char** argv)
     testKitchenSink(argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString());
     testNoOutput();
     testMatFileRoundTrip();
+    testPreviewCompilesForEngine();
 
     if (g_failures == 0) std::cout << "All tests passed" << std::endl;
     else std::cerr << g_failures << " check(s) failed" << std::endl;

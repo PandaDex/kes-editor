@@ -57,6 +57,11 @@ int main(int argc, char** argv)
     QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     // Qt's native Windows file dialogs keep the main thread blocked for seconds after closing.
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+#ifdef Q_OS_LINUX
+    // The engine's embedded views only have an X11 surface path; Wayland sessions go through XWayland.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
 
     QApplication app(argc, argv);
     QApplication::setApplicationName("KES Editor");

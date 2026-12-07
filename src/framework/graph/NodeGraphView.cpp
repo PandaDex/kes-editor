@@ -10,6 +10,8 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QOpenGLWidget>
+#include <QCoreApplication>
+#include <QShowEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QSurfaceFormat>
@@ -216,6 +218,25 @@ namespace nodegraph
         }
         emit contextMenuRequestedAt(mapToScene(e->pos()), e->globalPos());
         e->accept();
+    }
+
+    // QOpenGLWidget sets itself up on Show (only when not empty) or in its own resize and
+    // paint handlers, which a QGraphicsView viewport never gets. Shown at zero size (a
+    // splitter not laid out yet) it stayed black until shown again, so redo the Show then.
+    bool NodeGraphView::viewportEvent(QEvent* e)
+    {
+        const bool result = QGraphicsView::viewportEvent(e);
+        if (e->type() == QEvent::Resize)
+        {
+            auto* gl = qobject_cast<QOpenGLWidget*>(viewport());
+            if (gl && !gl->isValid() && gl->isVisible() && !gl->size().isEmpty())
+            {
+                QShowEvent show;
+                QCoreApplication::sendEvent(gl, &show);
+                gl->update();
+            }
+        }
+        return result;
     }
 
     void NodeGraphView::drawBackground(QPainter* p, const QRectF& rect)

@@ -2,17 +2,13 @@
 
 #include "anim_blend_tree.h"
 #include "animation_clip.h"
+#include "engineview/EngineWidget.h"
 #include "kmodel.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMatrix4x4>
-#include <QOpenGLBuffer>
-#include <QOpenGLFunctions_3_3_Core>
-#include <QOpenGLShaderProgram>
-#include <QOpenGLTexture>
-#include <QOpenGLVertexArrayObject>
-#include <QOpenGLWidget>
 #include <QVector3D>
 #include <QVector4D>
 #include <memory>
@@ -23,7 +19,9 @@ namespace kme {
 class ModelDocument;
 class PreviewState;
 
-class ModelViewport : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core {
+// The model drawn by the engine (as in game), CPU-skinned to the preview pose, with
+// skeleton, socket, collider and gizmo lines on top.
+class ModelViewport : public EngineWidget {
     Q_OBJECT
 public:
     enum class GizmoMode { Move, Rotate };
@@ -52,9 +50,7 @@ signals:
     void gizmoModeChanged(GizmoMode mode);
 
 protected:
-    void initializeGL() override;
-    void resizeGL(int w, int h) override;
-    void paintGL() override;
+    void prepareFrame(float dt, EngineDebugGeometry& debug, EngineView::Overlay& overlay) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
@@ -112,15 +108,12 @@ private:
         bool selected;
         std::string materialPath;
     };
-    struct MaterialEntry {
-        QDateTime modified, textureModified;
-        bool ok = false;
-        QVector4D baseColor{1, 1, 1, 1};
-        QString texturePath;
-        std::unique_ptr<QOpenGLTexture> texture;
-    };
-    const MaterialEntry* material(const std::string& contentPath);
-    void bindMaterial(const std::string& contentPath, const QVector3D& fallback, const QVector3D* highlight);
+    quint32 materialFor(const std::string& contentPath, const QVector3D& fallback, bool highlight);
+    void resetEngineAssets();
+    bool materialsChangedOnDisk() const;
+    void setupStage();
+    void submitMesh(quint32& handle, const std::vector<float>& verts, const std::vector<uint32_t>& indices,
+                    const std::vector<std::pair<Section, quint32>>& sections);
     std::shared_ptr<const ChildAsset> childAsset(const std::string& contentPath);
     bool childPose(const QString& key, const KModelChild& child, const KModelData& model, std::vector<AnimationTransform>& outPose);
     void appendChild(const KModelChild& child, const QString& key, const float matrix[16], bool selected, int depth);
@@ -135,7 +128,8 @@ private:
     void addTransformedCircle(const float m[16], int axisA, int axisB, float radius, float offsetAxis, int offsetIndex,
                               const QColor& c, float startAngle = 0.0f, float sweep = 6.2831853f);
     void addCollider(int index, const QColor& c);
-    QMatrix4x4 viewProj() const;
+    float nearPlane() const;
+    float farPlane() const;    QMatrix4x4 viewProj() const;
     QVector3D eye() const;
     void pick(const QPoint& pos);
 
@@ -156,25 +150,28 @@ private:
     Overlays m_overlays;
     size_t m_lodSignature = 0;
 
-    QOpenGLShaderProgram m_meshProgram;
-    QOpenGLShaderProgram m_lineProgram;
-    QOpenGLVertexArrayObject m_meshVao, m_lineVao, m_childVao;
-    QOpenGLBuffer m_childVbo{QOpenGLBuffer::VertexBuffer};
-    QOpenGLBuffer m_childIbo{QOpenGLBuffer::IndexBuffer};
     QHash<QString, std::shared_ptr<ChildAsset>> m_childCache;
     QHash<QString, ChildAnimation> m_childAnimations;
     std::vector<float> m_childSkinned, m_childWorld, m_childSkin;
     std::vector<float> m_childVerts; // pos + normal + uv
-    QHash<QString, std::shared_ptr<MaterialEntry>> m_materials;
-    std::unique_ptr<QOpenGLTexture> m_whiteTexture;
     std::vector<uint32_t> m_childIndices;
     std::vector<ChildDraw> m_childDraws;
-    QOpenGLBuffer m_meshVbo{QOpenGLBuffer::VertexBuffer};
-    QOpenGLBuffer m_meshIbo{QOpenGLBuffer::IndexBuffer};
-    QOpenGLBuffer m_lineVbo{QOpenGLBuffer::VertexBuffer};
-    bool m_glReady = false;
     bool m_meshDirty = true;
-    bool m_indicesPending = false;
+
+    quint32 m_modelMesh = 0;
+    quint32 m_childMesh = 0;
+    // what each mesh handle last uploaded, so an unchanged pose is not re-uploaded
+    struct Uploaded {
+        std::vector<float> verts;
+        std::vector<uint32_t> indices;
+        std::vector<size_t> ranges; // first, count per section
+    };
+    QHash<quint32, Uploaded> m_uploaded;
+    QHash<QString, quint32> m_materialHandles;
+    QHash<QString, QDateTime> m_materialStamps; // absolute .mat path -> modified when loaded
+    QElapsedTimer m_stampClock;
+    QString m_appliedRoot;
+    bool m_stageReady = false;
 
     SourceMesh m_src;
     std::vector<float> m_skinned; // pos + normal + uv

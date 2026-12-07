@@ -81,7 +81,7 @@ int main(int argc, char** argv)
     const auto write = [](const QString& path, const QByteArray& text)
     {
         QFile f(path);
-        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        EXPECT(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
         f.write(text);
     };
     write(dir.filePath("content/localization/en.po"), "msgid \"\"\nmsgstr \"\"\n\"Language: en\\n\"\n\nmsgid \"Test.Title\"\nmsgstr \"Hello\"\n");

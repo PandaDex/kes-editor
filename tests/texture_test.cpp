@@ -48,7 +48,7 @@ static QByteArray png(const QImage& image)
 static void writeVersion1(const QString& path, const QImage& image)
 {
     QFile file(path);
-    file.open(QIODevice::WriteOnly);
+    EXPECT(file.open(QIODevice::WriteOnly));
     auto u32 = [&](quint32 v) { file.write(reinterpret_cast<const char*>(&v), 4); };
     u32(0x5845544Bu);
     u32(1);
@@ -184,7 +184,7 @@ int main(int argc, char** argv)
     {
         QDir().mkpath(root + "/config");
         QFile ini(root + "/config/TextureGroups.ini");
-        ini.open(QIODevice::WriteOnly);
+        EXPECT(ini.open(QIODevice::WriteOnly));
         ini.write("[Group.Terrain]\nCompression=DefaultSmall\nMaxSize=16\n");
         ini.close();
         KesProject project;

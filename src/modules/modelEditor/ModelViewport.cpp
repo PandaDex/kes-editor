@@ -1,15 +1,15 @@
 #include "ModelViewport.h"
 
 #include "ui/KesStyle.h"
-#include "MaterialPreview.h"
 #include "ModelDocument.h"
 #include "PreviewState.h"
 #include "animation_pose.h"
+#include "engineview/EngineScene.h"
+#include "engineview/EngineSceneState.h"
 
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QQuaternion>
 #include <QWheelEvent>
 #include <algorithm>
@@ -20,47 +20,9 @@ namespace kme {
 
 namespace {
 
-const char* kMeshVs = R"(#version 330 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aUv;
-uniform mat4 uViewProj;
-out vec3 vNormal;
-out vec2 vUv;
-void main() { vNormal = aNormal; vUv = aUv; gl_Position = uViewProj * vec4(aPos, 1.0); }
-)";
-
-const char* kMeshFs = R"(#version 330 core
-in vec3 vNormal;
-in vec2 vUv;
-uniform vec3 uColor;
-uniform sampler2D uTexture;
-out vec4 oColor;
-void main() {
-    vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
-    float key = max(dot(n, normalize(vec3(0.45, 0.8, 0.4))), 0.0);
-    float rim = max(dot(n, normalize(vec3(-0.5, 0.25, -0.7))), 0.0);
-    vec3 albedo = uColor * texture(uTexture, vUv).rgb;
-    oColor = vec4(albedo * (0.22 + 0.68 * key + 0.25 * rim), 1.0);
-}
-)";
-
 constexpr int kMeshStride = 8; // pos, normal, uv
 const QVector3D kMeshColor(0.72f, 0.72f, 0.76f);
-
-const char* kLineVs = R"(#version 330 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec4 aColor;
-uniform mat4 uViewProj;
-out vec4 vColor;
-void main() { vColor = aColor; gl_Position = uViewProj * vec4(aPos, 1.0); }
-)";
-
-const char* kLineFs = R"(#version 330 core
-in vec4 vColor;
-out vec4 oColor;
-void main() { oColor = vColor; }
-)";
+constexpr float kPi = 3.14159265f;
 
 // row vectors (v * M), same as the engine
 QVector3D transformPoint(const float* m, float x, float y, float z)
@@ -84,7 +46,7 @@ const QVector3D kChildColor(0.80f, 0.66f, 0.48f);
 } // namespace
 
 ModelViewport::ModelViewport(ModelDocument* doc, PreviewState* preview, QWidget* parent)
-    : QOpenGLWidget(parent), m_doc(doc), m_preview(preview)
+    : EngineWidget(parent), m_doc(doc), m_preview(preview)
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
@@ -102,21 +64,7 @@ ModelViewport::ModelViewport(ModelDocument* doc, PreviewState* preview, QWidget*
     connect(m_preview, &PreviewState::poseChanged, this, qOverload<>(&ModelViewport::update));
 }
 
-ModelViewport::~ModelViewport()
-{
-    makeCurrent();
-    m_materials.clear();
-    m_whiteTexture.reset();
-    m_meshVbo.destroy();
-    m_meshIbo.destroy();
-    m_lineVbo.destroy();
-    m_childVbo.destroy();
-    m_childIbo.destroy();
-    m_meshVao.destroy();
-    m_lineVao.destroy();
-    m_childVao.destroy();
-    doneCurrent();
-}
+ModelViewport::~ModelViewport() = default;
 
 void ModelViewport::setOverlays(const Overlays& o)
 {
@@ -270,8 +218,8 @@ void ModelViewport::dragGizmo(const QPoint& from, const QPoint& to)
     constexpr double kPi = 3.14159265358979323846;
     if (delta > kPi) delta -= 2 * kPi;
     if (delta < -kPi) delta += 2 * kPi;
-    // flip when looking at the axis from behind
-    if (QVector3D::dotProduct(g.axis[k], eye() - g.origin) < 0.0f) delta = -delta;
+    // flip when looking at the axis from behind, and once more for the left-handed (mirrored) view
+    if (QVector3D::dotProduct(g.axis[k], eye() - g.origin) >= 0.0f) delta = -delta;
     QVector3D axis;
     axis[k] = 1.0f;
     const QQuaternion r = QQuaternion::fromAxisAndAngle(axis, float(qRadiansToDegrees(delta)));
@@ -286,67 +234,6 @@ void ModelViewport::dragGizmo(const QPoint& from, const QPoint& to)
         q[3] = result.scalar();
     }, key);
 }
-
-void ModelViewport::initializeGL()
-{
-    initializeOpenGLFunctions();
-    m_meshProgram.addShaderFromSourceCode(QOpenGLShader::Vertex, kMeshVs);
-    m_meshProgram.addShaderFromSourceCode(QOpenGLShader::Fragment, kMeshFs);
-    m_meshProgram.link();
-    m_lineProgram.addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVs);
-    m_lineProgram.addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFs);
-    m_lineProgram.link();
-
-    m_meshVao.create();
-    m_meshVao.bind();
-    m_meshVbo.create();
-    m_meshVbo.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-    m_meshVbo.bind();
-    m_meshIbo.create();
-    m_meshIbo.bind();
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), nullptr);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), reinterpret_cast<void*>(6 * sizeof(float)));
-    m_meshVao.release();
-
-    m_lineVao.create();
-    m_lineVao.bind();
-    m_lineVbo.create();
-    m_lineVbo.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-    m_lineVbo.bind();
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(LineVertex), nullptr);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(LineVertex), reinterpret_cast<void*>(3 * sizeof(float)));
-    m_lineVao.release();
-
-    m_childVao.create();
-    m_childVao.bind();
-    m_childVbo.create();
-    m_childVbo.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-    m_childVbo.bind();
-    m_childIbo.create();
-    m_childIbo.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-    m_childIbo.bind();
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
-    glEnableVertexAttribArray(2);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), nullptr);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kMeshStride * sizeof(float), reinterpret_cast<void*>(6 * sizeof(float)));
-    m_childVao.release();
-
-    QImage white(1, 1, QImage::Format_RGBA8888);
-    white.fill(Qt::white);
-    m_whiteTexture = std::make_unique<QOpenGLTexture>(white);
-    m_glReady = true;
-    m_meshDirty = true;
-}
-
-void ModelViewport::resizeGL(int, int) {}
 
 void ModelViewport::SourceMesh::fill(const KModelData& model)
 {
@@ -589,45 +476,125 @@ void ModelViewport::buildChildMeshes()
     }
 }
 
-// reloads when the .mat or its texture changes on disk, so edits in other tools show up
-const ModelViewport::MaterialEntry* ModelViewport::material(const std::string& contentPath)
+quint32 ModelViewport::materialFor(const std::string& contentPath, const QVector3D& fallback, bool highlight)
 {
-    if (contentPath.empty()) return nullptr;
-    const QFileInfo info(m_preview->resolvePath(QString::fromStdString(contentPath)));
-    const QString key = info.absoluteFilePath();
-    const QDateTime modified = info.exists() ? info.lastModified() : QDateTime();
-    std::shared_ptr<MaterialEntry>& entry = m_materials[key];
-    if (entry && entry->modified == modified) {
-        if (entry->texturePath.isEmpty() || QFileInfo(entry->texturePath).lastModified() == entry->textureModified)
-            return entry->ok ? entry.get() : nullptr;
-    }
+    const QString key = QString("%1|%2|%3").arg(QString::fromStdString(contentPath)).arg(fallback.x()).arg(highlight);
+    if (const auto it = m_materialHandles.constFind(key); it != m_materialHandles.constEnd()) return it.value();
 
-    entry = std::make_shared<MaterialEntry>();
-    entry->modified = modified;
-    PreviewMaterial mat;
-    const auto resolve = [this](const QString& path) { return m_preview->resolvePath(path); };
-    if (!info.exists() || !loadPreviewMaterial(key, resolve, mat)) return nullptr;
-    entry->ok = true;
-    entry->baseColor = mat.baseColor;
-    entry->texturePath = mat.texturePath;
-    if (!mat.texturePath.isEmpty()) entry->textureModified = QFileInfo(mat.texturePath).lastModified();
-    if (!mat.texture.isNull()) {
-        entry->texture = std::make_unique<QOpenGLTexture>(mat.texture);
-        entry->texture->setMinificationFilter(QOpenGLTexture::LinearMipMapLinear);
-        entry->texture->setMagnificationFilter(QOpenGLTexture::Linear);
-        entry->texture->setWrapMode(QOpenGLTexture::Repeat);
+    EngineSceneState& s = engineState();
+    MaterialData material;
+    bool loaded = false;
+    if (!contentPath.empty()) {
+        const QFileInfo info(m_preview->resolvePath(QString::fromStdString(contentPath)));
+        m_materialStamps[info.absoluteFilePath()] = info.exists() ? info.lastModified() : QDateTime();
+        if (info.exists()) {
+            const MaterialHandle handle = s.assets.LoadMaterial(info.absoluteFilePath().toStdString().c_str());
+            const MaterialData* data = handle ? s.assets.GetMaterial(handle) : nullptr;
+            if (data && !highlight) return m_materialHandles[key] = handle;
+            if (data) {
+                material = *data;
+                loaded = true;
+            }
+        }
     }
-    return entry.get();
+    if (!loaded) {
+        material.baseColor[0] = fallback.x();
+        material.baseColor[1] = fallback.y();
+        material.baseColor[2] = fallback.z();
+        material.roughness = 0.7f;
+        material.flags |= MaterialFlag_DoubleSided;
+    }
+    if (highlight) {
+        const QColor accent = kes::style::accent();
+        const float a[3] = {float(accent.redF()), float(accent.greenF()), float(accent.blueF())};
+        for (int c = 0; c < 3; ++c) {
+            material.baseColor[c] = (material.baseColor[c] + a[c]) * 0.5f;
+            material.emissiveColor[c] = a[c];
+        }
+        material.emissiveIntensity = 0.15f;
+    }
+    return m_materialHandles[key] = s.assets.CreateMaterial(material);
 }
 
-void ModelViewport::bindMaterial(const std::string& contentPath, const QVector3D& fallback, const QVector3D* highlight)
+// .mat edits in other tools show up; textures are cached by the renderer per path
+bool ModelViewport::materialsChangedOnDisk() const
 {
-    const MaterialEntry* mat = material(contentPath);
-    QVector3D color = mat ? mat->baseColor.toVector3D() : fallback;
-    if (highlight) color = (color + *highlight) * 0.5f;
-    m_meshProgram.setUniformValue("uColor", color);
-    QOpenGLTexture* texture = mat && mat->texture ? mat->texture.get() : m_whiteTexture.get();
-    texture->bind(0);
+    for (auto it = m_materialStamps.constBegin(); it != m_materialStamps.constEnd(); ++it) {
+        const QFileInfo info(it.key());
+        if ((info.exists() ? info.lastModified() : QDateTime()) != it.value()) return true;
+    }
+    return false;
+}
+
+void ModelViewport::resetEngineAssets()
+{
+    EngineSceneState& s = engineState();
+    while (!s.scene.GetObjects().empty()) s.scene.RemoveObject(s.scene.GetObjects().back().id);
+    s.assets.Clear();
+    m_modelMesh = 0;
+    m_childMesh = 0;
+    m_uploaded.clear();
+    m_materialHandles.clear();
+    m_materialStamps.clear();
+}
+
+void ModelViewport::setupStage()
+{
+    EngineSceneState& s = engineState();
+    s.scene.GetSky().active = true;
+    Light key;
+    key.type = LightType::Directional;
+    key.intensity = 2.4f;
+    key.castShadows = false;
+    key.transform.rotation = {-0.8f, 2.5f, 0.0f};
+    s.scene.CreateLight(key);
+    Light rim;
+    rim.type = LightType::Directional;
+    rim.intensity = 0.7f;
+    rim.color[0] = 0.75f;
+    rim.color[1] = 0.82f;
+    rim.color[2] = 1.0f;
+    rim.transform.rotation = {-0.25f, -0.6f, 0.0f};
+    s.scene.CreateLight(rim);
+    s.scene.GetPostProcessDefaults().autoExposure = false;
+    s.scene.ResolvePostProcess();
+    m_stageReady = true;
+}
+
+void ModelViewport::submitMesh(quint32& handle, const std::vector<float>& verts, const std::vector<uint32_t>& indices,
+                               const std::vector<std::pair<Section, quint32>>& sections)
+{
+    EngineSceneState& s = engineState();
+    SceneObject object;
+    std::vector<size_t> ranges;
+    for (const auto& [section, material] : sections) {
+        ranges.insert(ranges.end(), {section.firstIndex, section.indexCount});
+        object.slotMaterials.push_back(material);
+    }
+
+    Uploaded* last = handle ? &m_uploaded[handle] : nullptr;
+    if (!last || last->verts != verts || last->indices != indices || last->ranges != ranges) {
+        MeshData mesh;
+        mesh.vertices.resize(verts.size() / kMeshStride);
+        for (size_t v = 0; v < mesh.vertices.size(); ++v) {
+            const float* f = &verts[v * kMeshStride];
+            mesh.vertices[v] = {f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], 1.0f, 1.0f, 1.0f, 1.0f};
+        }
+        mesh.indices = indices;
+        for (size_t i = 0; i < sections.size(); ++i)
+            mesh.sections.push_back({uint32_t(ranges[i * 2]), uint32_t(ranges[i * 2 + 1]), int32_t(i)});
+        if (handle == 0) handle = s.assets.CreateMesh(std::move(mesh));
+        else s.assets.UpdateMesh(handle, std::move(mesh));
+        Uploaded& stored = m_uploaded[handle];
+        stored.verts = verts;
+        if (stored.indices != indices) stored.indices = indices;
+        stored.ranges = std::move(ranges);
+    }
+    object.mesh = handle;
+    object.material = object.slotMaterials.empty() ? 0 : object.slotMaterials.front();
+    object.occluder = OccluderMode::Never;
+    object.occlusionCulled = false;
+    s.scene.CreateObject(object);
 }
 
 void ModelViewport::rebuildStaticMesh()
@@ -636,7 +603,6 @@ void ModelViewport::rebuildStaticMesh()
     m_lodSignature = lodSignature();
     m_src.fill(m_doc->model());
     m_skinned.assign(m_src.node.size() * kMeshStride, 0.0f);
-    m_indicesPending = true;
 }
 
 size_t ModelViewport::lodSignature() const
@@ -684,13 +650,25 @@ QVector3D ModelViewport::eye() const
     return m_target + dir * m_distance;
 }
 
+float ModelViewport::nearPlane() const
+{
+    return std::max(0.001f, m_distance * 0.01f);
+}
+
+float ModelViewport::farPlane() const
+{
+    return m_distance * 50.0f + m_radius * 10.0f;
+}
+
+// Matches the engine's left-handed camera: a right-handed look-at mirrored on screen x.
 QMatrix4x4 ModelViewport::viewProj() const
 {
-    QMatrix4x4 proj, view;
+    QMatrix4x4 proj, view, mirror;
     const float aspect = height() > 0 ? float(width()) / float(height()) : 1.0f;
-    proj.perspective(45.0f, aspect, std::max(0.001f, m_distance * 0.01f), m_distance * 50.0f + m_radius * 10.0f);
+    proj.perspective(45.0f, aspect, nearPlane(), farPlane());
     view.lookAt(eye(), m_target, QVector3D(0, 1, 0));
-    return proj * view;
+    mirror.scale(-1.0f, 1.0f, 1.0f);
+    return mirror * proj * view;
 }
 
 void ModelViewport::addLine(const QVector3D& a, const QVector3D& b, const QColor& c)
@@ -842,14 +820,33 @@ void ModelViewport::buildOverlayLines()
     buildGizmoLines();
 }
 
-void ModelViewport::paintGL()
+void ModelViewport::prepareFrame(float, EngineDebugGeometry& debug, EngineView::Overlay& overlay)
 {
-    glClearColor(0.086f, 0.102f, 0.133f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    EngineSceneState& s = engineState();
+    if (m_preview->contentRoot() != m_appliedRoot) {
+        m_appliedRoot = m_preview->contentRoot();
+        if (!m_appliedRoot.isEmpty()) EngineScene::setContentRoot(m_appliedRoot);
+        resetEngineAssets();
+    } else if (!m_stampClock.isValid() || m_stampClock.elapsed() > 500) {
+        m_stampClock.start();
+        if (materialsChangedOnDisk()) resetEngineAssets();
+    }
+    if (!m_stageReady) setupStage();
+    while (!s.scene.GetObjects().empty()) s.scene.RemoveObject(s.scene.GetObjects().back().id);
+
+    const QVector3D e = eye();
+    const QVector3D f = (m_target - e).normalized();
+    s.camera.x = e.x();
+    s.camera.y = e.y();
+    s.camera.z = e.z();
+    s.camera.pitch = -std::asin(std::clamp(f.y(), -1.0f, 1.0f));
+    s.camera.yaw = std::atan2(f.x(), f.z());
+    s.camera.fovY = 45.0f * kPi / 180.0f;
+    s.camera.nearPlane = nearPlane();
+    s.camera.farPlane = farPlane();
+
     if (!m_doc->isOpen()) {
-        QPainter p(this);
-        p.setPen(kes::style::muted());
-        p.drawText(rect(), Qt::AlignCenter, "Open a .kmodel (File > Open Model)");
+        overlayText(overlay, rect(), Qt::AlignCenter, "Open a .kmodel (File > Open Model)", kes::style::muted());
         return;
     }
 
@@ -857,82 +854,47 @@ void ModelViewport::paintGL()
     skinMesh();
     buildChildMeshes();
     buildOverlayLines();
-    const QMatrix4x4 vp = viewProj();
-
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-    m_lineProgram.bind();
-    m_lineProgram.setUniformValue("uViewProj", vp);
-    m_lineVao.bind();
-    m_lineVbo.bind();
-    m_lineVbo.allocate(m_lines.data(), int(m_lines.size() * sizeof(LineVertex)));
-    glDepthMask(GL_FALSE);
-    glDrawArrays(GL_LINES, 0, GLsizei(m_gridLineCount));
-    glDepthMask(GL_TRUE);
-    m_lineVao.release();
 
     if (m_overlays.mesh && !m_src.indices.empty()) {
-        m_meshProgram.bind();
-        m_meshProgram.setUniformValue("uViewProj", vp);
-        m_meshProgram.setUniformValue("uTexture", 0);
-        m_meshVao.bind();
-        m_meshVbo.bind();
-        m_meshVbo.allocate(m_skinned.data(), int(m_skinned.size() * sizeof(float)));
-        m_meshIbo.bind();
-        if (m_indicesPending) {
-            m_meshIbo.allocate(m_src.indices.data(), int(m_src.indices.size() * sizeof(uint32_t)));
-            m_indicesPending = false;
-        }
         // slot material, else the model default (no entity here to override either)
         const KModelData& model = m_doc->model();
         const int lod = std::clamp(m_preview->previewLod(), 0, int(m_src.lodSections.size()));
+        std::vector<std::pair<Section, quint32>> sections;
         for (const Section& section : lod == 0 ? m_src.sections : m_src.lodSections[size_t(lod) - 1]) {
             std::string path;
             const int slot = section.slot(model);
             if (slot >= 0 && size_t(slot) < model.materials.size()) path = model.materials[size_t(slot)].materialPath;
             if (path.empty()) path = model.defaultMaterial;
-            bindMaterial(path, kMeshColor, nullptr);
-            glDrawElements(GL_TRIANGLES, GLsizei(section.indexCount), GL_UNSIGNED_INT,
-                           reinterpret_cast<void*>(section.firstIndex * sizeof(uint32_t)));
+            sections.push_back({section, materialFor(path, kMeshColor, false)});
         }
-        m_meshVao.release();
+        submitMesh(m_modelMesh, m_skinned, m_src.indices, sections);
     }
 
     if (!m_childDraws.empty()) {
-        m_meshProgram.bind();
-        m_meshProgram.setUniformValue("uViewProj", vp);
-        m_meshProgram.setUniformValue("uTexture", 0);
-        m_childVao.bind();
-        m_childVbo.bind();
-        m_childVbo.allocate(m_childVerts.data(), int(m_childVerts.size() * sizeof(float)));
-        m_childIbo.bind();
-        m_childIbo.allocate(m_childIndices.data(), int(m_childIndices.size() * sizeof(uint32_t)));
-        const QColor accent = kes::style::accent();
-        const QVector3D selectedColor(float(accent.redF()), float(accent.greenF()), float(accent.blueF()));
-        for (const ChildDraw& draw : m_childDraws) {
-            bindMaterial(draw.materialPath, kChildColor, draw.selected ? &selectedColor : nullptr);
-            glDrawElements(GL_TRIANGLES, GLsizei(draw.indexCount), GL_UNSIGNED_INT,
-                           reinterpret_cast<void*>(draw.firstIndex * sizeof(uint32_t)));
-        }
-        m_childVao.release();
+        std::vector<std::pair<Section, quint32>> sections;
+        for (const ChildDraw& draw : m_childDraws)
+            sections.push_back({Section{draw.firstIndex, draw.indexCount, -1, -1}, materialFor(draw.materialPath, kChildColor, draw.selected)});
+        submitMesh(m_childMesh, m_childVerts, m_childIndices, sections);
     }
 
-    // no depth test so bones inside the mesh stay visible
-    glDisable(GL_DEPTH_TEST);
-    m_lineProgram.bind();
-    m_lineVao.bind();
-    m_lineVbo.bind();
-    glDrawArrays(GL_LINES, GLsizei(m_gridLineCount), GLsizei(m_lines.size() - m_gridLineCount));
-    m_lineVao.release();
+    // The grid hides behind the mesh; bones, sockets and the gizmo stay visible through it.
+    debug.engineSpace = true;
+    debug.vertices.reserve(int(m_lines.size()));
+    for (const LineVertex& l : m_lines) {
+        EngineDebugVertex v{l.x, l.y, l.z, {}};
+        const float c[4] = {l.r, l.g, l.b, l.a};
+        for (int k = 0; k < 4; ++k) v.rgba[k] = uint8_t(std::clamp(c[k], 0.0f, 1.0f) * 255.0f + 0.5f);
+        debug.vertices.push_back(v);
+    }
+    if (m_gridLineCount > 0) debug.batches.push_back({false, 0, int(m_gridLineCount), 0.0f});
+    if (m_lines.size() > m_gridLineCount)
+        debug.batches.push_back({false, int(m_gridLineCount), int(m_lines.size() - m_gridLineCount), 1.0f});
 
     GizmoFrame g;
     if (gizmoFrame(g)) {
-        QPainter p(this);
-        p.setPen(kes::style::muted());
-        p.drawText(rect().adjusted(8, 0, 0, -6), Qt::AlignLeft | Qt::AlignBottom,
-                   m_gizmoMode == GizmoMode::Move ? "Move (W)   ·   E: rotate" : "Rotate (E)   ·   W: move");
+        overlayText(overlay, rect().adjusted(8, 0, 0, -6), Qt::AlignLeft | Qt::AlignBottom,
+                    m_gizmoMode == GizmoMode::Move ? "Move (W)   ·   E: rotate" : "Rotate (E)   ·   W: move",
+                    kes::style::muted());
     }
 }
 
@@ -1015,12 +977,12 @@ void ModelViewport::mouseMoveEvent(QMouseEvent* e)
         return;
     }
     if (m_dragButton == Qt::LeftButton && !(e->modifiers() & Qt::ShiftModifier)) {
-        m_yaw -= d.x() * 0.4f;
+        m_yaw += d.x() * 0.4f; // + : the engine view is mirrored
         m_pitch = std::clamp(m_pitch + d.y() * 0.4f, -89.0f, 89.0f);
     } else if (m_dragButton == Qt::MiddleButton || (m_dragButton == Qt::LeftButton && (e->modifiers() & Qt::ShiftModifier))) {
         const QVector3D forward = (m_target - eye()).normalized();
-        const QVector3D right = QVector3D::crossProduct(forward, QVector3D(0, 1, 0)).normalized();
-        const QVector3D up = QVector3D::crossProduct(right, forward);
+        const QVector3D right = QVector3D::crossProduct(QVector3D(0, 1, 0), forward).normalized(); // left-handed
+        const QVector3D up = QVector3D::crossProduct(forward, right);
         const float scale = m_distance * 0.0015f;
         m_target += (-right * float(d.x()) + up * float(d.y())) * scale;
     } else if (m_dragButton == Qt::RightButton) {
@@ -1064,7 +1026,7 @@ void ModelViewport::keyPressEvent(QKeyEvent* e)
         m_preview->setPlaying(!m_preview->isPlaying());
         return;
     }
-    QOpenGLWidget::keyPressEvent(e);
+    EngineWidget::keyPressEvent(e);
 }
 
 } // namespace kme
