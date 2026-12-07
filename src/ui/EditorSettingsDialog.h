@@ -12,5 +12,6 @@ public:
 private:
     void apply();
 
+    QComboBox* m_startupProject;
     QComboBox* m_startupMap;
 };

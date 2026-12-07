@@ -1,4 +1,5 @@
 #include "core/EditorContext.h"
+#include "framework/EditorSettings.h"
 #include "tools/BuiltinTools.h"
 #include "tools/MaterialTool.h"
 #include <QFileInfo>
@@ -56,9 +57,12 @@ EditorContext::EditorContext(QObject *parent) : QObject(parent)
 
     // Project: the last .kproject opened. Without one, fall back to a content directory:
     // the last one chosen, else the KES game content next to this tool, else bundled content.
-    const QString lastProject = QSettings().value("project").toString();
-    if (!lastProject.isEmpty() && QFileInfo::exists(lastProject) && loadProject(lastProject))
-        return;
+    if (editorSettings::startupProject() == editorSettings::StartupProject::LastProject)
+    {
+        const QString lastProject = QSettings().value("project").toString();
+        if (!lastProject.isEmpty() && QFileInfo::exists(lastProject) && loadProject(lastProject))
+            return;
+    }
 
     QStringList candidates;
     const QString saved = QSettings().value("contentDir").toString();

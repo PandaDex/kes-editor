@@ -12,6 +12,12 @@ EditorSettingsDialog::EditorSettingsDialog(QWidget* parent) : QDialog(parent)
     auto* form = new QFormLayout;
     layout->addLayout(form);
 
+    m_startupProject = new QComboBox(this);
+    m_startupProject->addItem(tr("Last Project"), int(editorSettings::StartupProject::LastProject));
+    m_startupProject->addItem(tr("Project Selector"), int(editorSettings::StartupProject::ProjectSelector));
+    m_startupProject->setCurrentIndex(m_startupProject->findData(int(editorSettings::startupProject())));
+    form->addRow(tr("Open On Startup"), m_startupProject);
+
     m_startupMap = new QComboBox(this);
     m_startupMap->addItem(tr("Project Default"), int(editorSettings::StartupMap::ProjectDefault));
     m_startupMap->addItem(tr("Last Opened"), int(editorSettings::StartupMap::LastOpened));
@@ -29,5 +35,6 @@ EditorSettingsDialog::EditorSettingsDialog(QWidget* parent) : QDialog(parent)
 
 void EditorSettingsDialog::apply()
 {
+    editorSettings::setStartupProject(editorSettings::StartupProject(m_startupProject->currentData().toInt()));
     editorSettings::setStartupMap(editorSettings::StartupMap(m_startupMap->currentData().toInt()));
 }

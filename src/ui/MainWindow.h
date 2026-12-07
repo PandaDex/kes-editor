@@ -27,7 +27,7 @@ public:
     // Startup work main() runs behind the splash: the file from the command line, then the
     // project's startup map.
     void openStartupFiles(const QString& file);
-    // The welcome dialog, when no project was open last time.
+    // The welcome dialog, when no project was loaded at startup (none last time, or "Open On Startup" is the selector).
     void promptForProjectIfNeeded();
     // Opens the file in the editor module that handles its extension.
     bool openFile(const QString& path);

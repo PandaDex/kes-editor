@@ -28,6 +28,18 @@ namespace editorSettings
         QSettings().setValue("editor/openMapOnStartup", mode == StartupMap::ProjectDefault ? "projectDefault" : "lastOpened");
     }
 
+    StartupProject startupProject()
+    {
+        return QSettings().value("editor/openOnStartup").toString() == QLatin1String("projectSelector")
+            ? StartupProject::ProjectSelector
+            : StartupProject::LastProject;
+    }
+
+    void setStartupProject(StartupProject mode)
+    {
+        QSettings().setValue("editor/openOnStartup", mode == StartupProject::ProjectSelector ? "projectSelector" : "lastProject");
+    }
+
     QString lastMap(const QString& projectKey)
     {
         return projectKey.isEmpty() ? QString() : QSettings().value(lastMapKey(projectKey)).toString();
