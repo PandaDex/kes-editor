@@ -233,8 +233,8 @@ namespace kme
             gizmoGroup->addAction(a);
         }
         moveAct->setChecked(true);
-        moveAct->setToolTip("Move gizmo (W in the viewport)");
-        rotateAct->setToolTip("Rotate gizmo (E in the viewport)");
+        moveAct->setToolTip("Move gizmo (1 in the viewport)");
+        rotateAct->setToolTip("Rotate gizmo (3 in the viewport)");
         connect(m_view, &ModelViewport::gizmoModeChanged, this, [moveAct, rotateAct](ModelViewport::GizmoMode mode)
             { (mode == ModelViewport::GizmoMode::Move ? moveAct : rotateAct)->setChecked(true); });
         model->addSeparator();
