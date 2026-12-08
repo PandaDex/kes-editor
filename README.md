@@ -160,7 +160,7 @@ renaming an entity doesn't break them.
 ## Files
 
 - `.fmap`: the editor's map, JSON.
-- `.fmapc`: the compiled map. Layout is in `docs/file-formats.md` in the engine repo.
+- `.fmapc`: the compiled map. Layout is in `docs/reference/file-formats.md` in the engine repo.
 
 ## Source
 
