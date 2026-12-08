@@ -880,7 +880,7 @@ QStringList assetSuffixes(const QString& typeName)
 {
     const QString t = typeName.toLower();
     if (t == "studio" || t == "model" || t == "vmdl")
-        return { "kmodel" };
+        return { "mdl" };
     if (t == "material" || t == "vmat")
         return { "mat" };
     if (t == "sound")
@@ -892,8 +892,8 @@ QStringList assetSuffixes(const QString& typeName)
     if (t == "animgraph")
         return { "ag" };
     if (t == "animation")
-        return { "kanim" };
+        return { "anim" };
     if (t == "environment")
-        return { "kenv" };
+        return { "env" };
     return {};
 }

@@ -29,17 +29,17 @@ namespace AssetTypes
                 sound(0xe8, 0x95, 0x3c), ui(0x3c, 0xb8, 0xb0), shader(0xe0, 0xc0, 0x4a), material(0xf5, 0xb5, 0x4a),
                 text(0xc0, 0x6c, 0x9c), fx(0xf0, 0x7a, 0x4a), data(0x8a, 0x93, 0xa6);
             static const QHash<QString, Kind> table = {
-                { "fmap", { map, "Map" } },
-                { "fmapc", { map, "Compiled Map" } },
-                { "kmodel", { model, "Model" } },
+                { "map", { map, "Map" } },
+                { "mapc", { map, "Compiled Map" } },
+                { "mdl", { model, "Model" } },
                 { "fbx", { model, "FBX" } },
                 { "gltf", { model, "glTF" } },
                 { "glb", { model, "glTF" } },
                 { "obj", { model, "OBJ" } },
-                { "kanim", { anim, "Animation" } },
+                { "anim", { anim, "Animation" } },
                 { "ag", { anim, "Anim Graph" } },
                 { "kagraph", { anim, "Anim Graph" } },
-                { "ktex", { texture, "Texture" } },
+                { "tex", { texture, "Texture" } },
                 { "png", { texture, "PNG" } },
                 { "jpg", { texture, "JPEG" } },
                 { "jpeg", { texture, "JPEG" } },
@@ -47,7 +47,7 @@ namespace AssetTypes
                 { "tga", { texture, "TGA" } },
                 { "tif", { texture, "TIFF" } },
                 { "tiff", { texture, "TIFF" } },
-                { "kenv", { texture, "Environment" } },
+                { "env", { texture, "Environment" } },
                 { "hdr", { texture, "HDR" } },
                 { "snd", { sound, "Sound" } },
                 { "wav", { sound, "WAV" } },
@@ -87,7 +87,7 @@ namespace AssetTypes
 
     bool hasImagePreview(const QString& suffix)
     {
-        static const QSet<QString> images = { "ktex", "png", "jpg", "jpeg", "bmp", "tga", "tif", "tiff" };
+        static const QSet<QString> images = { "tex", "png", "jpg", "jpeg", "bmp", "tga", "tif", "tiff" };
         return images.contains(suffix);
     }
 }

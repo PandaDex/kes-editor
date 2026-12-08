@@ -147,7 +147,7 @@ QSize MaterialLibrary::textureSize(const QString &path) const
 
 QImage MaterialLibrary::loadTexture(const QString &absolutePath, QString *error)
 {
-    if (QFileInfo(absolutePath).suffix().compare("ktex", Qt::CaseInsensitive) == 0)
+    if (QFileInfo(absolutePath).suffix().compare("tex", Qt::CaseInsensitive) == 0)
     {
         TextureFileData texture;
         if (!TextureFile::read(absolutePath, texture, error))

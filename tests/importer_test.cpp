@@ -90,11 +90,11 @@ int main(int argc, char** argv)
     {
         AssetImportRequest request;
         request.input = str(src + "/crate.obj");
-        request.output = str(dir.path() + "/out/crate"); // no extension: .kmodel is added
+        request.output = str(dir.path() + "/out/crate"); // no extension: .mdl is added
         request.model.autoLodCount = 0;
         const AssetImportResult result = ImportAsset(request);
         EXPECT(result.ok);
-        EXPECT(QString::fromStdString(result.output).endsWith(".kmodel"));
+        EXPECT(QString::fromStdString(result.output).endsWith(".mdl"));
         KModelData model;
         std::string error;
         EXPECT(LoadKModelFile(result.output.c_str(), model, &error));
@@ -125,7 +125,7 @@ int main(int argc, char** argv)
     {
         AssetImportRequest request;
         request.input = str(src + "/brick.png");
-        request.output = str(dir.path() + "/out/brick.ktex");
+        request.output = str(dir.path() + "/out/brick.tex");
         const AssetImportResult result = ImportAsset(request);
         EXPECT(result.ok);
         TextureFileData texture;
@@ -175,7 +175,7 @@ int main(int argc, char** argv)
         EXPECT(!importer.busy());
         EXPECT(errors.isEmpty());
         EXPECT(outputs.size() == 2);
-        EXPECT(QFileInfo::exists(content + "/textures/brick.ktex"));
+        EXPECT(QFileInfo::exists(content + "/textures/brick.tex"));
         EXPECT(QFileInfo::exists(content + "/sounds/beep.snd"));
         for (const QString& e : errors)
             std::printf("  log: %s\n", qPrintable(e));

@@ -33,7 +33,7 @@ struct AssetImportResult
 };
 
 AssetImportKind DetectAssetImportKind(const std::string& path);
-const char* AssetImportExtension(AssetImportKind kind); // ".kmodel", ".ktex", ".kenv", ".snd"
+const char* AssetImportExtension(AssetImportKind kind); // ".mdl", ".tex", ".env", ".snd"
 
 // Blocking; safe to run on a worker thread, one import at a time.
 AssetImportResult ImportAsset(AssetImportRequest request);

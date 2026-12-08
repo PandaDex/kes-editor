@@ -3,7 +3,7 @@
 
 struct TextureImportOptions
 {
-    std::string group; // empty: keep the existing .ktex's settings, or guess from the file name
+    std::string group; // empty: keep the existing .tex's settings, or guess from the file name
     std::string groupsPath;
 };
 

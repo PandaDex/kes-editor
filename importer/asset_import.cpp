@@ -21,9 +21,9 @@ const char* AssetImportExtension(AssetImportKind kind)
 {
     switch (kind)
     {
-    case AssetImportKind::Model:       return ".kmodel";
-    case AssetImportKind::Texture:     return ".ktex";
-    case AssetImportKind::Environment: return ".kenv";
+    case AssetImportKind::Model:       return ".mdl";
+    case AssetImportKind::Texture:     return ".tex";
+    case AssetImportKind::Environment: return ".env";
     case AssetImportKind::Sound:       return ".snd";
     default:                           return "";
     }

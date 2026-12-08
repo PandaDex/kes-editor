@@ -474,7 +474,7 @@ namespace kpe
     void ParticleTab::assetSaved(const QString& path)
     {
         const QString suffix = QFileInfo(path).suffix().toLower();
-        if (suffix == "mat" || suffix == "ktex" || suffix == "kmodel" || suffix == "png")
+        if (suffix == "mat" || suffix == "tex" || suffix == "mdl" || suffix == "png")
             m_view->clearAssetCache();
     }
 

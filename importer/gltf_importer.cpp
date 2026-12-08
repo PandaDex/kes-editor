@@ -616,7 +616,7 @@ namespace
 
             const std::string baseName = SanitizeName(clip.name, "Anim", 0);
             size_t& useCount = clipNameUseCount[baseName];
-            const std::string fileName = modelStem + "_" + SanitizeName(clip.name, "Anim", useCount) + ".kanim";
+            const std::string fileName = modelStem + "_" + SanitizeName(clip.name, "Anim", useCount) + ".anim";
             useCount++;
 
             const fs::path clipPath = outputDirectory / fileName;

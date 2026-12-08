@@ -658,7 +658,7 @@ void MainWindow::onFileSaved(const QString& path)
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == "mat")
         m_ctx->materials()->reload();
-    else if (suffix == "kmodel")
+    else if (suffix == "mdl")
         m_ctx->models()->refresh();
     for (int i = 0; i < m_tabs->count(); ++i)
         tabAt(i)->assetSaved(path);

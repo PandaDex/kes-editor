@@ -180,7 +180,7 @@ void MaterialPanel::pickColor(QPushButton* button, bool withAlpha)
 void MaterialPanel::browseTexture(int slot)
 {
     const QString path = QFileDialog::getOpenFileName(this, "Choose texture", m_contentRoot,
-                                                      "Images (*.png *.jpg *.jpeg *.bmp *.tga *.ktex);;All files (*)");
+                                                      "Images (*.png *.jpg *.jpeg *.bmp *.tga *.tex);;All files (*)");
     if (path.isEmpty()) return;
     const QString relative = pickRelative(path, "texture");
     if (relative.isEmpty()) return;

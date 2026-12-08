@@ -41,7 +41,7 @@ struct ModelChildPart
     QVector<ModelSection> sections;
 };
 
-// A .kmodel flattened the same way the engine draws it: every mesh, node transforms baked, bind pose.
+// A .mdl flattened the same way the engine draws it: every mesh, node transforms baked, bind pose.
 struct ModelAsset
 {
     QVector<ModelVertex> vertices;
@@ -54,7 +54,7 @@ struct ModelAsset
     bool skinned = false;             // has bones: placed as a SkinnedModelEntity
 };
 
-// .kmodel assets shared by every viewport. Paths are content-relative like the map's "Model" values.
+// .mdl assets shared by every viewport. Paths are content-relative like the map's "Model" values.
 class ModelCache : public QObject
 {
     Q_OBJECT
@@ -62,7 +62,7 @@ public:
     explicit ModelCache(QObject *parent = nullptr) : QObject(parent) {}
 
     void setRoot(const QString &contentDir);
-    // nullptr when the path is empty, missing or not a loadable .kmodel (logged once per change).
+    // nullptr when the path is empty, missing or not a loadable .mdl (logged once per change).
     const ModelAsset *find(const QString &path);
     void clear();
     // Asks views to redraw; files changed on disk since their last load are re-read then.

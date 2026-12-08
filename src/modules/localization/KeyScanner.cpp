@@ -27,7 +27,7 @@ namespace kle
         const QSet<QString>& skippedExtensions()
         {
             static const QSet<QString> set = { "po", "pot", "rcss", "css", "png", "jpg", "jpeg", "tga", "bmp", "dds", "ktx",
-                "ktex", "kmodel", "kanim", "snd", "pak", "wav", "ogg", "mp3", "flac", "qoa",
+                "tex", "mdl", "anim", "snd", "pak", "wav", "ogg", "mp3", "flac", "qoa",
                 "ttf", "otf", "glb", "gltf", "fbx", "obj", "bin", "spv", "dxbc", "exe", "dll",
                 "lib", "pdb", "obj", "zip", "ico", "psd", "blend" };
             return set;

@@ -66,7 +66,7 @@ namespace sne
         {
             const QFileInfo info(path);
             const QString suffix = info.suffix().toLower();
-            return info.isFile() && (suffix == "ktex" || suffix == "bmp");
+            return info.isFile() && (suffix == "tex" || suffix == "bmp");
         }
 
     } // namespace

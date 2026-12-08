@@ -141,8 +141,8 @@ QString ProjectSettingsDialog::validate(QString *warning) const
         *warning = tr("No startup map: the game starts without loading a map.");
     else if (QDir::isAbsolutePath(map))
         return tr("Startup map must be relative to the asset root.");
-    else if (!map.endsWith(".fmapc", Qt::CaseInsensitive))
-        *warning = tr("The engine loads compiled maps (.fmapc).");
+    else if (!map.endsWith(".mapc", Qt::CaseInsensitive))
+        *warning = tr("The engine loads compiled maps (.mapc).");
     else if (!QFileInfo::exists(QDir(contentRoot()).filePath(map)))
         *warning = tr("%1 is not built yet: open the map and use Map > Build Map (F9).").arg(map);
     return {};
@@ -174,8 +174,8 @@ QString ProjectSettingsDialog::toStartupMap(const QString &absolutePath) const
 {
     const QFileInfo info(absolutePath);
     QString compiled = info.absoluteFilePath();
-    if (info.suffix().compare("fmap", Qt::CaseInsensitive) == 0)
-        compiled = info.dir().filePath(info.completeBaseName() + ".fmapc");
+    if (info.suffix().compare("map", Qt::CaseInsensitive) == 0)
+        compiled = info.dir().filePath(info.completeBaseName() + ".mapc");
     if (!isInside(compiled, contentRoot()))
         return {};
     return QDir(contentRoot()).relativeFilePath(compiled);
@@ -187,7 +187,7 @@ void ProjectSettingsDialog::browseStartupMap()
     if (m_startupMap->text().trimmed().isEmpty() || !QFileInfo::exists(start))
         start = QDir(contentRoot()).exists("maps") ? QDir(contentRoot()).filePath("maps") : contentRoot();
     const QString file = QFileDialog::getOpenFileName(this, tr("Startup Map"), start,
-        tr("Maps (*.fmapc *.fmap);;Compiled Maps (*.fmapc);;KES Maps (*.fmap)"));
+        tr("Maps (*.mapc *.map);;Compiled Maps (*.mapc);;KES Maps (*.map)"));
     if (file.isEmpty())
         return;
     const QString map = toStartupMap(file);

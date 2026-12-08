@@ -528,7 +528,7 @@ namespace ktx
 
     bool TextureEditorTab::saveAs()
     {
-        const QString path = QFileDialog::getSaveFileName(this, tr("Save Texture As"), m_path, tr("Textures (*.ktex)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save Texture As"), m_path, tr("Textures (*.tex)"));
         if (path.isEmpty())
             return false;
         m_path = path;

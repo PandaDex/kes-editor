@@ -127,7 +127,7 @@ int main(int argc, char** argv)
         EXPECT(red > 300); // 64 px at up to 1920 wide scaled into 640
     }
 
-    // .ktex (RGBA8) next to the document, from <img> and from a decorator
+    // .tex (RGBA8) next to the document, from <img> and from a decorator
     {
         QDir(dir.path()).mkpath("content/ui/icons");
         QByteArray ktex;
@@ -137,10 +137,10 @@ int main(int argc, char** argv)
             << quint32(8) << quint32(8) << quint32(1) << quint32(0) << quint32(1) << quint32(8 * 8 * 4);
         for (int i = 0; i < 64; ++i)
             out << quint8(255) << quint8(0) << quint8(0) << quint8(255);
-        write(dir.filePath("content/ui/icons/red.ktex"), ktex);
+        write(dir.filePath("content/ui/icons/red.tex"), ktex);
         write(doc, "<rml><head><link type=\"text/rcss\" href=\"/engine/ui/kes.rcss\"/>"
-                   "<style>#d { width: 64px; height: 64px; decorator: image(icons/red.ktex); }</style></head>"
-                   "<body><img src=\"icons/red.ktex\" style=\"width: 64px; height: 64px;\"/><div id=\"d\"/></body></rml>");
+                   "<style>#d { width: 64px; height: 64px; decorator: image(icons/red.tex); }</style></head>"
+                   "<body><img src=\"icons/red.tex\" style=\"width: 64px; height: 64px;\"/><div id=\"d\"/></body></rml>");
         rmlp::RmlPreviewTab tab(&ctx);
         QString error;
         EXPECT(tab.openFile(doc, &error));

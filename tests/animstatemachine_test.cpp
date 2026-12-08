@@ -95,7 +95,7 @@ int main(int argc, char** argv)
         machine->addTransition(kme::StateMachineModel::AnyState, idle);
         kme::GraphModel* walkGraph = const_cast<kme::GraphModel*>(machine->state(walk)->graph);
         const int clip = walkGraph->addNode("Clip", QPointF(0, 0));
-        walkGraph->setParam(clip, "Clip", "anims/walk.kanim");
+        walkGraph->setParam(clip, "Clip", "anims/walk.anim");
         walkGraph->addConnection(clip, 0, walkGraph->outputNodeId(), 0); });
     EXPECT(machine->stateName(walk) == "Walk");
     EXPECT(machine->transitions().size() == 3);

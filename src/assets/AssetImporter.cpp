@@ -86,7 +86,7 @@ void AssetImporter::import(const QStringList& files, const QString& destFolder)
     for (const QString& file : files)
     {
         const ImportRule* rule = ruleFor(file);
-        if (rule && rule->output == "kmodel")
+        if (rule && rule->output == "mdl")
             models << file;
     }
     ModelImportChoice modelChoice;
@@ -108,7 +108,7 @@ void AssetImporter::import(const QStringList& files, const QString& destFolder)
         Job job;
         job.input = QFileInfo(file).absoluteFilePath();
         job.output = QDir(folder).absoluteFilePath(QFileInfo(file).completeBaseName() + "." + rule->output);
-        if (rule->output == "kmodel")
+        if (rule->output == "mdl")
         {
             job.writesFile = modelChoice.mesh;
             job.writesClips = modelChoice.animations;
@@ -120,7 +120,7 @@ void AssetImporter::import(const QStringList& files, const QString& destFolder)
                 job.output = QFileInfo(modelChoice.targetModel).absoluteFilePath();
             job.clipDir = folder;
         }
-        else if (rule->output == "ktex")
+        else if (rule->output == "tex")
         {
             const QString groups = TextureFile::groupsPath(m_ctx->project());
             if (!groups.isEmpty() && QFileInfo::exists(groups))
@@ -213,7 +213,7 @@ void AssetImporter::finishJob()
         {
             m_ctx->log(tr("Imported animations from %1").arg(QFileInfo(m_current.input).fileName()));
         }
-        if (m_current.output.endsWith(".ktex", Qt::CaseInsensitive))
+        if (m_current.output.endsWith(".tex", Qt::CaseInsensitive))
             m_texturesChanged = true;
 
         for (const std::string& warning : result.warnings)
@@ -222,7 +222,7 @@ void AssetImporter::finishJob()
         const QFileInfo model(m_current.output);
         if (m_current.writesClips)
         {
-            const QFileInfoList clips = QDir(m_current.clipDir).entryInfoList({ model.completeBaseName() + "_*.kanim" }, QDir::Files);
+            const QFileInfoList clips = QDir(m_current.clipDir).entryInfoList({ model.completeBaseName() + "_*.anim" }, QDir::Files);
             for (const QFileInfo& clip : clips)
                 if (clip.lastModified() >= m_started.addSecs(-2))
                 {

@@ -35,8 +35,8 @@ namespace
         for (const QFileInfo& c : dir.entryInfoList({ base + "_c.*" }, QDir::Files | QDir::Hidden))
             if (c.completeBaseName().compare(base + "_c", Qt::CaseInsensitive) == 0)
                 out << cleanAbsolute(c.absoluteFilePath());
-        if (src.suffix().compare("fmap", Qt::CaseInsensitive) == 0 && QFileInfo::exists(dir.filePath(base + ".fmapc")))
-            out << cleanAbsolute(dir.filePath(base + ".fmapc"));
+        if (src.suffix().compare("map", Qt::CaseInsensitive) == 0 && QFileInfo::exists(dir.filePath(base + ".mapc")))
+            out << cleanAbsolute(dir.filePath(base + ".mapc"));
         return out;
     }
 
@@ -289,7 +289,7 @@ QStringList AssetFileOps::findReferences(EditorContext* ctx, const QStringList& 
     if (needles.isEmpty())
         return out;
 
-    QDirIterator it(content, { "*.mat", "*.fmap" }, QDir::Files, QDirIterator::Subdirectories);
+    QDirIterator it(content, { "*.mat", "*.map" }, QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext())
     {
         const QString file = QDir::cleanPath(it.next());
@@ -375,7 +375,7 @@ void AssetFileOps::updateReferences(EditorContext* ctx, const QHash<QString, QSt
     pool->start([content, contentPaths, materialPaths, context, done = std::move(done)]
         {
         QStringList rewritten;
-        QDirIterator it(content, {"*.mat", "*.fmap"}, QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator it(content, {"*.mat", "*.map"}, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext())
         {
             const QString file = it.next();

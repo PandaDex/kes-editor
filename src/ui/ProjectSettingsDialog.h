@@ -25,7 +25,7 @@ private:
     void browseStartupMap();
     void useCurrentMap();
     void addEntityDefFolder();
-    // Content-relative .fmapc path for a picked .fmap/.fmapc, or "" if it is outside the content folder.
+    // Content-relative .mapc path for a picked .map/.mapc, or "" if it is outside the content folder.
     QString toStartupMap(const QString &absolutePath) const;
 
     EditorContext *m_ctx;

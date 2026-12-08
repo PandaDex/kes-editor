@@ -47,7 +47,7 @@ namespace
     bool isCompiledAsset(const QFileInfo &info)
     {
         return info.completeBaseName().endsWith("_c", Qt::CaseInsensitive) ||
-               info.suffix().compare("fmapc", Qt::CaseInsensitive) == 0;
+               info.suffix().compare("mapc", Qt::CaseInsensitive) == 0;
     }
 
     QIcon materialIcon(const MaterialInfo &info) { return QIcon(materialThumbnail(info, 128)); }
@@ -1065,7 +1065,7 @@ void AssetBrowser::relocate(const QList<QPair<QString, QString>> &moves)
     if (!moved.isEmpty())
     {
         // A full material reload drops every viewport texture and thumbnail; only do it when materials can be affected.
-        static const QStringList materialSuffixes = {"mat", "ktex", "png", "jpg", "jpeg", "tga", "bmp", "dds", "hdr"};
+        static const QStringList materialSuffixes = {"mat", "tex", "png", "jpg", "jpeg", "tga", "bmp", "dds", "hdr"};
         bool materialsTouched = false;
         for (auto it = moved.cbegin(); it != moved.cend() && !materialsTouched; ++it)
             materialsTouched = materialSuffixes.contains(QFileInfo(it.key()).suffix().toLower());

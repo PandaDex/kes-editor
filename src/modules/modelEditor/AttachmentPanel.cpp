@@ -562,9 +562,9 @@ namespace kme
         const auto child = [this, index]() -> const KModelChild&
         { return m_doc->model().children[size_t(index)]; };
         auto* name = new QLineEdit;
-        auto* modelPath = new PathEdit(m_preview, "Child Model", "KES models (*.kmodel)");
+        auto* modelPath = new PathEdit(m_preview, "Child Model", "KES models (*.mdl)");
         auto* material = new PathEdit(m_preview, "Child Material", "Materials (*.mat)");
-        auto* animation = new PathEdit(m_preview, "Child Animation", "Animations (*.kanim *.ag)");
+        auto* animation = new PathEdit(m_preview, "Child Animation", "Animations (*.anim *.ag)");
         animation->setPlaceholder("(none: bind pose)");
         auto* bone = boneCombo(child().boneIndex);
         auto* pos = new Vec3Edit(0.01);

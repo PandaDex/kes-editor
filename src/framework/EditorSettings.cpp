@@ -56,8 +56,8 @@ namespace editorSettings
         if (!project.isValid() || project.startupMap.trimmed().isEmpty())
             return {};
         const QFileInfo compiled(QDir(project.assetRoot).filePath(project.startupMap.trimmed()));
-        const QString source = compiled.suffix().compare("fmapc", Qt::CaseInsensitive) == 0
-            ? compiled.dir().filePath(compiled.completeBaseName() + ".fmap")
+        const QString source = compiled.suffix().compare("mapc", Qt::CaseInsensitive) == 0
+            ? compiled.dir().filePath(compiled.completeBaseName() + ".map")
             : compiled.absoluteFilePath();
         return QFileInfo::exists(source) ? QFileInfo(source).absoluteFilePath() : QString();
     }

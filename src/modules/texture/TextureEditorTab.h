@@ -95,7 +95,7 @@ namespace ktx
     public:
         QString id() const override { return QStringLiteral("texture"); }
         QString name() const override { return QStringLiteral("Texture"); }
-        QStringList extensions() const override { return { QStringLiteral("ktex") }; }
+        QStringList extensions() const override { return { QStringLiteral("tex") }; }
         EditorTab *createTab(EditorContext *ctx) const override { return new TextureEditorTab(ctx); }
     };
 }

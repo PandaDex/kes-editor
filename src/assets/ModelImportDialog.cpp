@@ -38,8 +38,8 @@ ModelImportDialog::ModelImportDialog(const QStringList &files, const QString &pr
     filesLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(filesLabel);
 
-    m_mesh = new QCheckBox(tr("Mesh and skeleton (.kmodel)"));
-    m_animations = new QCheckBox(tr("Animations (.kanim)"));
+    m_mesh = new QCheckBox(tr("Mesh and skeleton (.mdl)"));
+    m_animations = new QCheckBox(tr("Animations (.anim)"));
     layout->addWidget(m_mesh);
     layout->addWidget(m_animations);
     if (!m_animatable)
@@ -105,7 +105,7 @@ void ModelImportDialog::browseTarget()
     QString start = m_target->text().trimmed();
     if (start.isEmpty())
         start = m_projectDir;
-    const QString file = QFileDialog::getOpenFileName(this, tr("Target Model"), start, tr("Models (*.kmodel)"));
+    const QString file = QFileDialog::getOpenFileName(this, tr("Target Model"), start, tr("Models (*.mdl)"));
     if (!file.isEmpty())
         m_target->setText(QDir::toNativeSeparators(file));
 }

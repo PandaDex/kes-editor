@@ -951,7 +951,7 @@ namespace kme
 
         if (!m_doc->isOpen())
         {
-            overlayText(overlay, rect(), Qt::AlignCenter, "Open a .kmodel (File > Open Model)", kes::style::muted());
+            overlayText(overlay, rect(), Qt::AlignCenter, "Open a .mdl (File > Open Model)", kes::style::muted());
             return;
         }
 

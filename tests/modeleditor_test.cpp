@@ -94,8 +94,8 @@ int main(int argc, char** argv)
     QCoreApplication app(argc, argv);
     QTemporaryDir tmp;
     const QString contentRoot = tmp.path();
-    const QString clipPath = QStringLiteral("anims/bar_Bend.kanim");
-    const QString modelPath = tmp.filePath("model.kmodel");
+    const QString clipPath = QStringLiteral("anims/bar_Bend.anim");
+    const QString modelPath = tmp.filePath("model.mdl");
     EXPECT(SaveKModelFile(modelPath.toUtf8().constData(), makeModel()));
     EXPECT(QDir(contentRoot).mkpath("anims"));
     EXPECT(SaveAnimationClipFile(QDir(contentRoot).filePath(clipPath).toUtf8().constData(), makeBend()));
@@ -128,8 +128,8 @@ int main(int argc, char** argv)
 
     KModelChild child;
     child.name = "gun";
-    child.modelPath = "models/gun.kmodel";
-    child.animationPath = "anims/gun_idle.kanim";
+    child.modelPath = "models/gun.mdl";
+    child.animationPath = "anims/gun_idle.anim";
     child.boneIndex = upper;
     doc.edit("Add child model", [&](KModelData& m)
         { m.children.push_back(child); });
@@ -184,8 +184,8 @@ int main(int argc, char** argv)
     EXPECT(saved.sockets.size() == 1 && saved.sockets[0].name == "tip");
     EXPECT(saved.colliders.size() == 1 && saved.colliders[0].shape == KModelColliderShape::Capsule);
     EXPECT(saved.meshes.size() == doc.model().meshes.size());
-    EXPECT(saved.children.size() == 1 && saved.children[0].modelPath == "models/gun.kmodel" && saved.children[0].boneIndex == upper &&
-        saved.children[0].animationPath == "anims/gun_idle.kanim");
+    EXPECT(saved.children.size() == 1 && saved.children[0].modelPath == "models/gun.mdl" && saved.children[0].boneIndex == upper &&
+        saved.children[0].animationPath == "anims/gun_idle.anim");
     EXPECT(saved.defaultMaterial == "materials/skin.mat");
     EXPECT(saved.materials.size() == 1 && saved.materials[0].materialPath == "materials/glass.mat");
     EXPECT(saved.meshes[0].primitives[0].materialIndex == 0);
@@ -202,7 +202,7 @@ int main(int argc, char** argv)
     EXPECT(!graph.canConnect(speed, 0, output, 0));
     EXPECT(graph.addConnection(clip, 0, output, 0) >= 0);
     EXPECT(graph.addConnection(speed, 0, clip, 0) >= 0);
-    graph.setModelPath("meshes/bar.kmodel");
+    graph.setModelPath("meshes/bar.mdl");
 
     const QString graphPath = tmp.filePath("bar.ag");
     std::string err;
@@ -213,7 +213,7 @@ int main(int argc, char** argv)
     reloaded.loadBlendTree(loaded);
     EXPECT(reloaded.nodeCount() == 3);
     EXPECT(reloaded.connections().size() == 2);
-    EXPECT(reloaded.modelPath() == "meshes/bar.kmodel");
+    EXPECT(reloaded.modelPath() == "meshes/bar.mdl");
     EXPECT(reloaded.param(clip, "Clip").toString() == clipPath);
 
     AnimationClipData clipData;

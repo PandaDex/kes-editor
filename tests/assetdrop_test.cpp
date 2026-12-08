@@ -141,11 +141,11 @@ int main(int argc, char** argv)
     EXPECT(placed && placed->origin == QVector3D(128, 64, 0));
 
     // 3D: a real model stands on the floor plane, then takes a material on the part under the cursor
-    const QString planeSource = QStringLiteral(KES_GAME_CONTENT "/meshes/plane.kmodel");
+    const QString planeSource = QStringLiteral(KES_GAME_CONTENT "/meshes/plane.mdl");
     if (QFile::exists(planeSource))
     {
         QDir().mkpath(root + "/meshes");
-        QFile::copy(planeSource, root + "/meshes/plane.kmodel");
+        QFile::copy(planeSource, root + "/meshes/plane.mdl");
         doc->deleteObjects({ boxId });
         Viewport persp(&ctx, ViewKind::Perspective);
         Camera& pc = persp.camera();
@@ -157,7 +157,7 @@ int main(int argc, char** argv)
         QPointF centre;
         pc.project(QVector3D(0, 0, 0), centre);
 
-        const auto model = mimeFor(root + "/meshes/plane.kmodel");
+        const auto model = mimeFor(root + "/meshes/plane.mdl");
         {
             std::unique_ptr<AssetDrop> drop(AssetDrop::create(&ctx, &persp, model.get()));
             EXPECT(drop != nullptr);
@@ -166,7 +166,7 @@ int main(int argc, char** argv)
         }
         const MapObject* mesh = doc->selection().isEmpty() ? nullptr : doc->find(*doc->selection().begin());
         EXPECT(mesh && (mesh->classname == "StaticMeshEntity" || mesh->classname == "SkinnedModelEntity"));
-        EXPECT(mesh && mesh->kv.value("Model") == "meshes/plane.kmodel");
+        EXPECT(mesh && mesh->kv.value("Model") == "meshes/plane.mdl");
         if (mesh)
             std::printf("model placed at %g %g %g\n", mesh->origin.x(), mesh->origin.y(), mesh->origin.z());
         EXPECT(mesh && std::abs(mesh->origin.x()) < 2.f && std::abs(mesh->origin.y()) < 2.f);

@@ -34,8 +34,8 @@ const QStringList kToolSearchDirs = {
 };
 
 const QList<ImportRule> kImportRules = {
-    { "Models and animations", { "fbx", "gltf", "glb", "obj" }, "kmodel", "meshes" },
-    { "Textures", { "png", "jpg", "jpeg", "bmp", "tga" }, "ktex", "textures" },
-    { "HDR environments", { "hdr" }, "kenv", "textures/environments" },
+    { "Models and animations", { "fbx", "gltf", "glb", "obj" }, "mdl", "meshes" },
+    { "Textures", { "png", "jpg", "jpeg", "bmp", "tga" }, "tex", "textures" },
+    { "HDR environments", { "hdr" }, "env", "textures/environments" },
     { "Sounds", { "wav", "mp3", "ogg" }, "snd", "sounds" },
 };

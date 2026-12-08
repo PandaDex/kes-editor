@@ -39,10 +39,10 @@ On first start the KES Editor asks for the game's `.kproject` (here `game/kes.kp
 it; change it with File > Open Project. Everything is relative to the project's `AssetRoot`
 (`content/`): maps in `maps/`, materials in `materials/`, textures in `textures/`.
 
-Save the map into `content/maps/` and press F9 to build the `.fmapc` next to it. Without the UI:
+Save the map into `content/maps/` and press F9 to build the `.mapc` next to it. Without the UI:
 
 ```
-kes-editor --compile in.fmap out.fmapc
+kes-editor --compile in.map out.mapc
 ```
 
 This uses the nearest `.kproject` above the map.
@@ -56,14 +56,14 @@ Every editor is a tab. File > New and File > Open cover all of them.
 
 | Tab | Files |
 |---|---|
-| Map | `.fmap` |
+| Map | `.map` |
 | Shader Graph | `.slangnodes`, `.mat` |
-| Model | `.kmodel`: materials, sockets, colliders, attached models, LODs |
+| Model | `.mdl`: materials, sockets, colliders, attached models, LODs |
 | Animation Graph | `.ag`: blend trees and state machines |
 | Particle System | `.kfx` |
 | Input Map | `.imap` |
 | Localization | `.po` |
-| Texture | `.ktex`: compression group and settings |
+| Texture | `.tex`: compression group and settings |
 | Physics Material | `.physmat` |
 | RML Preview | right-click a `.rml` > Preview; reloads on save |
 
@@ -106,17 +106,17 @@ The Asset Browser shows the content folder.
 - Drag a material onto a face, an object, a model's material slot or a material field in
   Properties. It previews live while dragging. Click one to make it the current material, which
   new blocks use.
-- Drag a `.kmodel`, `.kfx` or `.snd` into a map view to place an entity for it.
+- Drag a `.mdl`, `.kfx` or `.snd` into a map view to place an entity for it.
 - Import (Ctrl+Shift+I, the Import button, or drop files on the window) converts:
 
   | Source | Result | Folder |
   |---|---|---|
-  | `.fbx` `.gltf` `.glb` `.obj` | `.kmodel` | `meshes/` |
-  | `.png` `.jpg` `.jpeg` `.bmp` `.tga` | `.ktex` | `textures/` |
-  | `.hdr` | `.kenv` | `textures/environments/` |
+  | `.fbx` `.gltf` `.glb` `.obj` | `.mdl` | `meshes/` |
+  | `.png` `.jpg` `.jpeg` `.bmp` `.tga` | `.tex` | `textures/` |
+  | `.hdr` | `.env` | `textures/environments/` |
   | `.wav` `.mp3` `.ogg` | `.snd` | `sounds/` |
 
-  Animations from glTF/FBX come out as `<model>_<clip>.kanim` next to the model. If the browser has
+  Animations from glTF/FBX come out as `<model>_<clip>.anim` next to the model. If the browser has
   a subfolder open, imports go there.
 - New creates a material (plain or shader graph), physics material, UI panel, menu, HUD,
   stylesheet, map, particle system or animation graph.
@@ -159,8 +159,8 @@ renaming an entity doesn't break them.
 
 ## Files
 
-- `.fmap`: the editor's map, JSON.
-- `.fmapc`: the compiled map. Layout is in `docs/reference/file-formats.md` in the engine repo.
+- `.map`: the editor's map, JSON.
+- `.mapc`: the compiled map. Layout is in `docs/reference/file-formats.md` in the engine repo.
 
 ## Source
 
@@ -174,7 +174,7 @@ src/engineview/ engine renderer views: map 3D scene, EngineWidget base for previ
 src/tools/      the map editing tools
 src/ui/         main window, panels, asset browser, build menu
 src/assets/     import, templates, opening assets in other programs
-src/compile/    .fmapc compiler
+src/compile/    .mapc compiler
 importer/       model, texture, HDR and sound importers
 tests/          one test exe per module
 ```

@@ -467,8 +467,8 @@ static void testMatFileRoundTrip()
     m.transparent = true;
     m.doubleSided = true;
     m.castShadows = false;
-    m.textures[SlotBaseColor] = "textures/brick.ktex";
-    m.textures[SlotNormal] = "textures/brick_n.ktex";
+    m.textures[SlotBaseColor] = "textures/brick.tex";
+    m.textures[SlotNormal] = "textures/brick_n.tex";
 
     const MaterialSettings back = MaterialSettings::fromMatFile(m.toMatFile("shaders/x.shader"));
     CHECK(back.baseColor == m.baseColor);
@@ -479,8 +479,8 @@ static void testMatFileRoundTrip()
     CHECK(back.normalScale == 0.5);
     CHECK(back.alphaCutoff == m.alphaCutoff);
     CHECK(!back.lit && back.transparent && back.doubleSided && !back.castShadows);
-    CHECK(back.textures[SlotBaseColor] == "textures/brick.ktex");
-    CHECK(back.textures[SlotNormal] == "textures/brick_n.ktex");
+    CHECK(back.textures[SlotBaseColor] == "textures/brick.tex");
+    CHECK(back.textures[SlotNormal] == "textures/brick_n.tex");
     CHECK(back.textures[SlotEmissive].isEmpty());
 
     // The engine's hand-written materials (game/content/materials) use the same layout.

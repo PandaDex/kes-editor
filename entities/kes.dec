@@ -135,9 +135,9 @@
 ]
 
 @PointClass base(Targetname, Angles, RigidBody, Occlusion) color(200 120 255) size(-16 -16 -16, 16 16 16)
-	= StaticMeshEntity : "Model without animation (.kmodel)."
+	= StaticMeshEntity : "Model without animation (.mdl)."
 [
-	Model(studio) : "Model" : : "Mesh asset (.kmodel)"
+	Model(studio) : "Model" : : "Mesh asset (.mdl)"
 	Material(material) : "Material" : : "Material asset (.mat) for parts whose slot has no material"
 	Scale(vector) : "Scale" : "1 1 1"
 	Collider(choices) : "Collider" : "" : "Collider fitted to the mesh bounds." =
@@ -155,13 +155,13 @@
 ]
 
 @PointClass base(Targetname, Angles, RigidBody, Occlusion) color(220 100 255) size(-16 -16 -16, 16 16 16)
-	= SkinnedModelEntity : "Animated model (.kmodel with bones)."
+	= SkinnedModelEntity : "Animated model (.mdl with bones)."
 [
-	Model(studio) : "Model" : : "Mesh asset (.kmodel)"
+	Model(studio) : "Model" : : "Mesh asset (.mdl)"
 	Material(material) : "Material" : : "Material asset (.mat) for parts whose slot has no material"
 	Scale(vector) : "Scale" : "1 1 1"
 	AnimGraph(animgraph) : "Animation Graph" : : "Animation graph asset (.ag)"
-	AnimClip(animation) : "Animation Clip" : : "Clip to play without a graph (.kanim)"
+	AnimClip(animation) : "Animation Clip" : : "Clip to play without a graph (.anim)"
 	Collider(choices) : "Collider" : "" : "Collider fitted to the mesh bounds." =
 	[
 		"" : "None"
@@ -177,9 +177,9 @@
 ]
 
 @PointClass base(Targetname, Angles) color(120 180 255) size(-10 -10 -10, 10 10 10)
-	= SkyboxEntity : "Gradient sky, or an HDR environment (.kenv). Angles set the sun direction."
+	= SkyboxEntity : "Gradient sky, or an HDR environment (.env). Angles set the sun direction."
 [
-	Environment(environment) : "Environment" : : "HDR sky (.kenv, imported from .hdr). Replaces the gradient and lights the scene."
+	Environment(environment) : "Environment" : : "HDR sky (.env, imported from .hdr). Replaces the gradient and lights the scene."
 	EnvironmentRotation(float) : "Environment Rotation" : 0 : "Degrees about the vertical axis."
 	SkyIntensity(float) : "Sky Intensity" : 1 : "Brightness of the environment as seen in the background."
 	TopColor(vector) : "Top Color" : "0.09 0.16 0.29"
@@ -288,7 +288,7 @@
 	= TriggerEntity : "Fires outputs (and runs engine commands) when entities enter or leave the volume."
 [
 	Filter(string) : "Filter Tag" : "Player" : "Tag an entity needs to count; empty = every entity."
-	OnEntityEnter(string) : "On Enter" : : "Engine command, e.g. map maps/level2.fmapc"
+	OnEntityEnter(string) : "On Enter" : : "Engine command, e.g. map maps/level2.mapc"
 	OnEntityExit(string) : "On Exit" : : "Engine command."
 
 	output OnStartTouch(void) : "An entity entered. Activator = that entity."

@@ -18,7 +18,7 @@ struct Selection {
     bool operator!=(const Selection& o) const { return !(*this == o); }
 };
 
-// The parts of a .kmodel the editor can change. Mesh and skeleton come from the import,
+// The parts of a .mdl the editor can change. Mesh and skeleton come from the import,
 // except which material slot each primitive uses.
 struct ModelAttachments {
     std::vector<KModelSocket> sockets;

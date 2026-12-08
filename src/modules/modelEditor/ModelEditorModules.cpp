@@ -104,7 +104,7 @@ namespace kme
             return found.isEmpty() ? project : found;
         }
 
-        // <model>_<clip>.kanim first
+        // <model>_<clip>.anim first
         QStringList scanClips(const PreviewState* preview, const QString& modelPath)
         {
             QStringList clips;
@@ -112,7 +112,7 @@ namespace kme
             const QString searchDir = !root.isEmpty() ? root : (modelPath.isEmpty() ? QString() : QFileInfo(modelPath).absolutePath());
             if (!searchDir.isEmpty())
             {
-                QDirIterator it(searchDir, { "*.kanim" }, QDir::Files, QDirIterator::Subdirectories);
+                QDirIterator it(searchDir, { "*.anim" }, QDir::Files, QDirIterator::Subdirectories);
                 while (it.hasNext())
                     clips << toContentPath(preview, it.next());
             }
@@ -186,7 +186,7 @@ namespace kme
         if (m_doc->selection().kind != Selection::None) props->raise(); });
         connect(m_animation, &AnimationPanel::browseClipRequested, this, [this]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.kanim)");
+        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.anim)");
         if (path.isEmpty()) return;
         rememberDir(path);
         m_animation->selectClip(toContentPath(m_preview, path)); });
@@ -301,9 +301,9 @@ namespace kme
     bool ModelEditorTab::saveAs()
     {
         if (!m_doc->isOpen()) return false;
-        QString path = QFileDialog::getSaveFileName(this, "Save Model As", m_doc->path(), "KES models (*.kmodel)");
+        QString path = QFileDialog::getSaveFileName(this, "Save Model As", m_doc->path(), "KES models (*.mdl)");
         if (path.isEmpty()) return false;
-        if (!path.endsWith(".kmodel", Qt::CaseInsensitive)) path += ".kmodel";
+        if (!path.endsWith(".mdl", Qt::CaseInsensitive)) path += ".mdl";
         QString error;
         if (!m_doc->saveAs(path, &error))
         {
@@ -397,7 +397,7 @@ namespace kme
         connect(m_preview, &PreviewState::poseChanged, this, &AnimGraphTab::updateWeights);
         connect(m_animation, &AnimationPanel::browseClipRequested, this, [this]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.kanim)");
+        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.anim)");
         if (path.isEmpty()) return;
         rememberDir(path);
         m_animation->selectClip(toContentPath(m_preview, path)); });
@@ -772,14 +772,14 @@ namespace kme
         auto* combo = pathCombo(m_clips, current, "(no clip)");
         auto* browse = new QToolButton;
         browse->setIcon(kes::style::icon("open"));
-        browse->setToolTip("Pick a .kanim file");
+        browse->setToolTip("Pick a .anim file");
         h->addWidget(combo, 1);
         h->addWidget(browse);
         connect(combo, &QComboBox::currentIndexChanged, row, [apply, combo](int)
             { apply(combo->currentData().toString()); });
         connect(browse, &QToolButton::clicked, row, [this, apply]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Pick Clip", lastDir(m_preview), "Animation clips (*.kanim)");
+        const QString path = QFileDialog::getOpenFileName(this, "Pick Clip", lastDir(m_preview), "Animation clips (*.anim)");
         if (path.isEmpty()) return;
         rememberDir(path);
         const QString rel = toContentPath(m_preview, path);
@@ -891,7 +891,7 @@ namespace kme
     void AnimGraphTab::choosePreviewModel()
     {
         const QString start = m_doc->isOpen() ? QFileInfo(m_doc->path()).absolutePath() : lastDir(m_preview);
-        const QString path = QFileDialog::getOpenFileName(this, "Preview Model", start, "KES models (*.kmodel)");
+        const QString path = QFileDialog::getOpenFileName(this, "Preview Model", start, "KES models (*.mdl)");
         if (path.isEmpty()) return;
         rememberDir(path);
         const QString rel = toContentPath(m_preview, path);

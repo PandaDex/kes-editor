@@ -17,7 +17,7 @@ namespace
         const char* key;
     };
     // kmodel picks StaticMeshEntity or SkinnedModelEntity from the model itself
-    const EntityAsset kEntityAssets[] = { { "kmodel", "StaticMeshEntity", "Model" },
+    const EntityAsset kEntityAssets[] = { { "mdl", "StaticMeshEntity", "Model" },
         { "kfx", "ParticleSystemEntity", "System" },
         { "snd", "AudioSourceEntity", "Sound" } };
 

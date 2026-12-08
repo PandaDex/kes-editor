@@ -569,14 +569,14 @@ void MapEditorTab::buildMap()
     const QString mapPath = m_ctx->doc()->filePath();
     const QFileInfo sourceInfo(mapPath);
     const QString defaultName = mapPath.isEmpty()
-        ? QDir(m_ctx->mapsDir()).filePath("untitled.fmapc")
-        : sourceInfo.dir().filePath(sourceInfo.completeBaseName() + ".fmapc");
+        ? QDir(m_ctx->mapsDir()).filePath("untitled.mapc")
+        : sourceInfo.dir().filePath(sourceInfo.completeBaseName() + ".mapc");
     QString outputPath = QFileDialog::getSaveFileName(
-        this, tr("Build Map"), defaultName, tr("KES Compiled Map (*.fmapc)"));
+        this, tr("Build Map"), defaultName, tr("KES Compiled Map (*.mapc)"));
     if (outputPath.isEmpty())
         return;
     if (QFileInfo(outputPath).suffix().isEmpty())
-        outputPath += ".fmapc";
+        outputPath += ".mapc";
     if (!mapPath.isEmpty() &&
         QFileInfo(outputPath).absoluteFilePath().compare(QFileInfo(mapPath).absoluteFilePath(), Qt::CaseInsensitive) == 0)
     {
@@ -634,11 +634,11 @@ bool MapEditorTab::save()
 
 bool MapEditorTab::saveAs()
 {
-    QString f = QFileDialog::getSaveFileName(this, tr("Save Map"), m_ctx->mapsDir(), tr("KES Map (*.fmap)"));
+    QString f = QFileDialog::getSaveFileName(this, tr("Save Map"), m_ctx->mapsDir(), tr("KES Map (*.map)"));
     if (f.isEmpty())
         return false;
-    if (!f.endsWith(".fmap"))
-        f += ".fmap";
+    if (!f.endsWith(".map"))
+        f += ".map";
     QString err;
     if (!m_ctx->doc()->save(f, &err))
     {
@@ -696,7 +696,7 @@ void MapEditorTab::autosave()
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/autosave";
     QDir().mkpath(dir);
     const QString base = doc->filePath().isEmpty() ? QStringLiteral("untitled") : QFileInfo(doc->filePath()).completeBaseName();
-    const QString path = QDir(dir).filePath(base + ".autosave.fmap");
+    const QString path = QDir(dir).filePath(base + ".autosave.map");
     QString err;
     if (doc->saveCopy(path, &err))
         statusBar()->showMessage(tr("Autosaved to %1").arg(QDir::toNativeSeparators(path)), 4000);

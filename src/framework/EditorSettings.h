@@ -8,7 +8,7 @@ namespace editorSettings
 {
     enum class StartupMap
     {
-        ProjectDefault, // the .kproject's StartupMap (its .fmap source)
+        ProjectDefault, // the .kproject's StartupMap (its .map source)
         LastOpened      // falls back to the project default
     };
 
@@ -28,6 +28,6 @@ namespace editorSettings
     QString lastMap(const QString& projectKey);
     void setLastMap(const QString& projectKey, const QString& mapPath);
 
-    // Source .fmap of the project's StartupMap, "" when it isn't set or doesn't exist.
+    // Source .map of the project's StartupMap, "" when it isn't set or doesn't exist.
     QString projectDefaultMap(const KesProject& project);
 }

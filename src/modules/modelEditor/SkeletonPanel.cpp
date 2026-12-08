@@ -56,7 +56,7 @@ SkeletonPanel::SkeletonPanel(ModelDocument* doc, const PreviewState* preview, QW
     bar->setSpacing(2);
     auto* addSocketBtn = toolButton("plus", "Socket", "Add a socket to the selected bone");
     auto* addColliderBtn = toolButton("plus", "Collider", "Add a collider on the selected bone");
-    auto* addChildBtn = toolButton("plus", "Model", "Attach another .kmodel to the selected bone (e.g. a weapon in a hand)");
+    auto* addChildBtn = toolButton("plus", "Model", "Attach another .mdl to the selected bone (e.g. a weapon in a hand)");
     auto* deleteBtn = toolButton("trash", QString(), "Delete the selected socket, collider or child model");
     bar->addWidget(addSocketBtn);
     bar->addWidget(addColliderBtn);
@@ -275,7 +275,7 @@ void SkeletonPanel::addChildModel()
 {
     if (!m_doc->isOpen()) return;
     const int bone = selectedBone();
-    const QString path = browseContentFile(this, m_preview, "Attach Model", "KES models (*.kmodel)");
+    const QString path = browseContentFile(this, m_preview, "Attach Model", "KES models (*.mdl)");
     if (path.isEmpty()) return;
     if (QFileInfo(m_preview->resolvePath(path)).absoluteFilePath() == QFileInfo(m_doc->path()).absoluteFilePath()) return;
     KModelChild child;

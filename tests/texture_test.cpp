@@ -93,7 +93,7 @@ int main(int argc, char** argv)
     const QByteArray sourcePng = png(source);
 
     // A cooked texture in the World group (BC7) with its PNG source.
-    const QString brick = root + "/brick.ktex";
+    const QString brick = root + "/brick.tex";
     {
         TextureFileData texture;
         texture.sourcePath = "brick.png";
@@ -161,7 +161,7 @@ int main(int argc, char** argv)
     }
 
     // Version 1: cooked on open (so it counts as modified), saved as version 2 with a PNG source.
-    const QString old = root + "/old.ktex";
+    const QString old = root + "/old.tex";
     writeVersion1(old, source);
     {
         ktx::TextureEditorTab tab(&ctx);

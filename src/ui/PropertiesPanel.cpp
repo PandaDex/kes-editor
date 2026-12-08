@@ -847,7 +847,7 @@ void PropertiesPanel::addSlotEditors(QFormLayout *form, const MapObject &o)
         return;
     auto *title = new QLabel(tr("Material slots"));
     title->setObjectName("Muted");
-    title->setToolTip(tr("Overrides one slot of the model. An empty field uses the slot's material from the .kmodel,\n"
+    title->setToolTip(tr("Overrides one slot of the model. An empty field uses the slot's material from the .mdl,\n"
                          "then the Material field, then the model's default material."));
     form->addRow(title);
     for (const ModelSlot &slot : model->materialSlots)

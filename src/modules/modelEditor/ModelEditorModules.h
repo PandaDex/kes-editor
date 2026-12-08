@@ -34,7 +34,7 @@ namespace kme
     class PreviewState;
     class SkeletonPanel;
 
-    // .kmodel: sockets, colliders, child models and material slots, previewed with clips.
+    // .mdl: sockets, colliders, child models and material slots, previewed with clips.
     class ModelEditorTab : public EditorTab
     {
         Q_OBJECT
@@ -136,7 +136,7 @@ namespace kme
     public:
         QString id() const override { return QStringLiteral("model"); }
         QString name() const override { return QStringLiteral("Model"); }
-        QStringList extensions() const override { return { QStringLiteral("kmodel") }; }
+        QStringList extensions() const override { return { QStringLiteral("mdl") }; }
         EditorTab* createTab(EditorContext* ctx) const override { return new ModelEditorTab(ctx); }
     };
 

@@ -264,7 +264,7 @@ void testScanner()
     ScanResult text;
     scanText("Entity { Message=\"#Dialog.Guard.Hello\" Color=#ffffff Url=\"http://x/#Not.Key\" }\n"
              "End of sentence #Story.End. Next ##Not.Two &#Not.Three",
-             ScanFileKind::Text, "maps/a.fmap", functions, text);
+             ScanFileKind::Text, "maps/a.map", functions, text);
     EXPECT(text.references.contains("Dialog.Guard.Hello"));
     EXPECT(text.references.contains("Story.End"));
     EXPECT(text.references.size() == 2);
@@ -273,7 +273,7 @@ void testScanner()
     EXPECT(scanFileKind("menu.rml") == ScanFileKind::Rml);
     EXPECT(scanFileKind("menu.rcss") == ScanFileKind::Skip);
     EXPECT(scanFileKind("pl.po") == ScanFileKind::Skip);
-    EXPECT(scanFileKind("level.fmap") == ScanFileKind::Text);
+    EXPECT(scanFileKind("level.map") == ScanFileKind::Text);
 }
 
 void testScanFolders()

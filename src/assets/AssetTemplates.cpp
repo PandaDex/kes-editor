@@ -220,7 +220,7 @@ const QList<AssetTemplate> &assetTemplates()
         {"UI Menu", "rml", "ui", kUiMenu, false},
         {"UI HUD", "rml", "ui", kUiHud, false},
         {"UI Stylesheet", "rcss", "ui", kUiStyle, false},
-        {"Map", "fmap", "maps", {}, false},
+        {"Map", "map", "maps", {}, false},
         {"Particle System", "kfx", "particles", {}, true},
         {"Animation Graph", "ag", "meshes", {}, true},
     };
@@ -258,7 +258,7 @@ QString createAsset(EditorContext *ctx, QWidget *parent, const AssetTemplate &tm
 
         QString error;
         bool written = false;
-        if (tmpl.suffix == "fmap")
+        if (tmpl.suffix == "map")
         {
             MapDocument map;
             written = map.saveCopy(path, &error);

@@ -82,7 +82,7 @@ class MapModule : public EditorModule
 public:
     QString id() const override { return QStringLiteral("map"); }
     QString name() const override { return QStringLiteral("KES Map"); }
-    QStringList extensions() const override { return { QStringLiteral("fmap") }; }
+    QStringList extensions() const override { return { QStringLiteral("map") }; }
     QString newLabel() const override { return QStringLiteral("Map"); }
     bool allowsMultipleTabs() const override { return false; }
     bool closable() const override { return false; }

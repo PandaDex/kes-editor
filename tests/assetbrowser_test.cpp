@@ -64,7 +64,7 @@ int main(int argc, char** argv)
     QImage red(32, 32, QImage::Format_RGB32);
     red.fill(Qt::red);
     EXPECT(red.save(QDir(content).filePath("textures/brick.png")));
-    EXPECT(QFile(QDir(content).filePath("maps/start.fmap")).open(QIODevice::WriteOnly));
+    EXPECT(QFile(QDir(content).filePath("maps/start.map")).open(QIODevice::WriteOnly));
 
     // FolderColors on its own
     {

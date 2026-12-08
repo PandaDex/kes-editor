@@ -309,7 +309,7 @@ void main()
                 }
                 if (gSink)
                     gSink->rmlFileRead(resolved);
-                // .ktex goes through Forge's reader, everything else through Qt
+                // .tex goes through Forge's reader, everything else through Qt
                 QString error;
                 QImage image = MaterialLibrary::loadTexture(resolved, &error);
                 if (image.isNull())

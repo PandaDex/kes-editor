@@ -208,9 +208,9 @@ const ModelAsset *ModelCache::find(const QString &path)
 
     Entry entry;
     entry.modified = modified;
-    if (info.suffix().compare("kmodel", Qt::CaseInsensitive) != 0)
+    if (info.suffix().compare("mdl", Qt::CaseInsensitive) != 0)
     {
-        emit message(tr("Model preview supports .kmodel only: %1").arg(trimmed), kWarning);
+        emit message(tr("Model preview supports .mdl only: %1").arg(trimmed), kWarning);
     }
     else if (!info.exists())
     {

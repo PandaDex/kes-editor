@@ -32,7 +32,7 @@ AnimationPanel::AnimationPanel(PreviewState* preview, bool withGraph, QWidget* p
     m_clip->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_browse = new QToolButton;
     m_browse->setIcon(kes::style::icon("open"));
-    m_browse->setToolTip("Open a .kanim clip");
+    m_browse->setToolTip("Open a .anim clip");
     m_play = new QToolButton;
     m_play->setToolTip("Play / pause (Space in the viewport)");
     m_play->setMinimumWidth(56);
@@ -104,7 +104,7 @@ void AnimationPanel::setClips(const QStringList& contentPaths)
     m_updating = true;
     const QString current = m_preview->clipPath();
     m_clip->clear();
-    m_clip->addItem(contentPaths.isEmpty() ? "(no .kanim clips found)" : "(choose a clip)", QString());
+    m_clip->addItem(contentPaths.isEmpty() ? "(no .anim clips found)" : "(choose a clip)", QString());
     for (const QString& p : contentPaths) m_clip->addItem(p, p);
     if (!current.isEmpty() && m_clip->findData(current) < 0) m_clip->addItem(current, current);
     m_clip->setCurrentIndex(std::max(0, m_clip->findData(current)));
