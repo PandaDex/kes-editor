@@ -7,8 +7,6 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGL OpenGLWidgets)
 
-# The editor links the engine itself (renderer, asset loaders), so it is built from the engine's
-# root CMakeLists (KES_BUILD_EDITOR), never on its own.
 if(NOT TARGET engine)
     message(FATAL_ERROR "The KES Editor is built by the engine build: configure the repository root with KES_BUILD_EDITOR=ON")
 endif()
@@ -19,7 +17,7 @@ add_library(forge_engine INTERFACE)
 target_link_libraries(forge_engine INTERFACE engine)
 target_compile_definitions(forge_engine INTERFACE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 
-# Asset importers (models, textures, HDR environments, sounds), run in-process by Assets > Import.
+# Asset importers (models, textures, HDR environments, sounds)
 file(GLOB FORGE_IMPORTER_SOURCES CONFIGURE_DEPENDS importer/*.cpp importer/*.h)
 add_library(forge_importer STATIC ${FORGE_IMPORTER_SOURCES})
 target_include_directories(forge_importer PUBLIC importer)
@@ -27,8 +25,7 @@ target_include_directories(forge_importer PRIVATE "${KES_ROOT_DIR}/external/cglt
 target_include_directories(forge_importer SYSTEM PRIVATE "${KES_ROOT_DIR}/external/stb" "${KES_ROOT_DIR}/external/dr_libs")
 target_link_libraries(forge_importer PUBLIC forge_engine)
 
-# Everything but main(): the editor shell, the framework (src/framework) and the editor
-# modules (src/modules). Tests link it too.
+# Everything but main(), so tests can link it
 file(GLOB_RECURSE FORGE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM FORGE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 add_library(forge_core STATIC ${FORGE_SOURCES})
@@ -52,7 +49,6 @@ add_custom_command(TARGET forge POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_forge_engine_slang} "$<TARGET_FILE_DIR:forge>/content/engine/shaders"
     VERBATIM)
 if(WIN32)
-    # Qt plugins (platforms, styles, image formats) next to kes-editor.exe
     find_program(FORGE_WINDEPLOYQT windeployqt6 windeployqt HINTS "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH)
     if(FORGE_WINDEPLOYQT)
         add_custom_command(TARGET forge POST_BUILD
@@ -98,7 +94,7 @@ foreach(src IN LISTS forge_entity_files)
 endforeach()
 add_custom_target(forge_entities DEPENDS ${forge_entity_outputs})
 add_dependencies(forge forge_entities)
-# Engine UI assets (/engine/ui/...) for the .rml preview when Forge runs away from the source tree
+# Engine UI assets for the .rml preview when run away from the source tree
 add_custom_command(TARGET forge POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory ${KES_ENGINE_DIR}/assets/engine/ui $<TARGET_FILE_DIR:forge>/engine-assets/engine/ui)
 
 include(CTest)
