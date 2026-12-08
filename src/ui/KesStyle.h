@@ -1,5 +1,5 @@
 #pragma once
-// Look of the KES Editor. tools/buildLauncher has an older copy of this file with the previous palette.
+// Look of the KES Editor. tools/buildLauncher/src has an identical copy; keep both in sync.
 #include <QColor>
 #include <QIcon>
 #include <QString>
