@@ -60,6 +60,23 @@
 	Friction(float) : "Friction" : 0.6
 	Restitution(float) : "Restitution" : 0 : "Bounciness."
 	RollingResistance(float) : "Rolling Resistance" : 0.1 : "Stops spheres rolling forever."
+	LinearDamping(float) : "Linear Damping" : 0
+	AngularDamping(float) : "Angular Damping" : 0
+	GravityScale(float) : "Gravity Scale" : 1
+	Bullet(boolean) : "Bullet" : 0 : "Continuous collision against other dynamic bodies. Use sparingly."
+	LockMoveX(boolean) : "Lock Move X" : 0
+	LockMoveY(boolean) : "Lock Move Y" : 0
+	LockMoveZ(boolean) : "Lock Move Z" : 0
+	LockRotation(choices) : "Lock Rotation" : "" =
+	[
+		"" : "Free"
+		"Fixed" : "Fixed"
+		"Yaw" : "Only about Z (yaw)"
+		"X" : "Only about X"
+		"Y" : "Only about Y"
+	]
+	Buoyancy(float) : "Buoyancy" : 1 : "Scales the lift from water. 0 sinks."
+	WaterDrag(float) : "Water Drag" : 1 : "Scales drag and current from water."
 ]
 
 @BaseClass = Occlusion

@@ -294,3 +294,37 @@
 	output OnStartTouch(void) : "An entity entered. Activator = that entity."
 	output OnEndTouch(void) : "An entity left. Activator = that entity."
 ]
+
+@SolidClass base(Targetname, EnableDisable, Kill) color(40 110 220)
+	= WaterVolumeEntity : "Water volume: buoyancy, drag and current for rigid bodies, ripples and splashes. The surface is the top of the volume."
+[
+	Density(float) : "Density" : 1000 : "kg per cubic meter. Bodies lighter than this float."
+	LinearDrag(float) : "Linear Drag" : 2 : "Per second. Higher settles floating bodies faster."
+	AngularDrag(float) : "Angular Drag" : 1
+	Flow(vector) : "Current (m/s)" : "0 0 0"
+	WaveHeight(float) : "Wave Height (m)" : 0 : "Crest to trough."
+	WaveLength(float) : "Wave Length (m)" : 8
+	WaveSpeed(float) : "Wave Speed (m/s)" : 1
+	WaveDirection(float) : "Wave Direction" : 0 : "Degrees about Z, 0 = +X."
+	Visible(boolean) : "Visible" : 1 : "Draw the water surface."
+	DrawBrushes(boolean) : "Draw Brushes" : 0 : "Also draw the brush faces (sides and bottom)."
+	SurfaceDetail(float) : "Surface Detail (m)" : 0.25 : "Grid spacing of the surface."
+	RippleStrength(float) : "Ripple Strength" : 1
+	RippleWavelength(float) : "Ripple Wavelength (m)" : 0.5
+	RippleSpeed(float) : "Ripple Speed (m/s)" : 1.2
+	RippleLifetime(float) : "Ripple Lifetime (s)" : 2.5
+	Refraction(float) : "Refraction" : 1 : "How strongly the surface bends what is below it."
+	Clarity(float) : "Clarity (m)" : 10 : "Depth at which the bottom fades into the water colour."
+	Caustics(float) : "Caustics" : 1
+	ShoreFoam(float) : "Shore Foam" : 1
+	SplashEffect(particlesystem) : "Splash Effect" : "engine/particles/water_splash.kfx"
+	ExitEffect(particlesystem) : "Exit Effect" : "engine/particles/water_drip.kfx"
+	WakeEffect(particlesystem) : "Wake Effect" : "engine/particles/water_wake.kfx"
+	SplashSound(sound) : "Splash Sound"
+	SplashMinSpeed(float) : "Splash Min Speed (m/s)" : 1.5 : "Slower entries only ripple."
+	SplashScale(float) : "Splash Scale" : 1 : "Effect size at 5 m/s for a 1 m body."
+
+	output OnSplash(void) : "Something fell in fast enough to splash. Activator = its entity."
+	output OnEnterWater(void) : "Something entered. Activator = its entity."
+	output OnExitWater(void) : "Something left. Activator = its entity."
+]
