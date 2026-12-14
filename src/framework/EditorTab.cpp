@@ -1,4 +1,7 @@
 #include "framework/EditorTab.h"
+#include "ui/KesStyle.h"
+#include <QAction>
+#include <QDockWidget>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
@@ -66,6 +69,24 @@ QMenu* EditorTab::addTabMenu(const QString& title)
     auto* menu = new QMenu(title, this);
     m_menus << menu;
     return menu;
+}
+
+QDockWidget* EditorTab::addDock(const QString& title, const QString& objectName, QWidget* widget, Qt::DockWidgetArea area)
+{
+    auto* d = new QDockWidget(title, this);
+    d->setObjectName(objectName);
+    d->setWidget(widget);
+    addDockWidget(area, d);
+    return d;
+}
+
+QAction* EditorTab::makeAction(const QString& text, const QKeySequence& shortcut, std::function<void()> slot, const QString& icon)
+{
+    auto* a = new QAction(text, this);
+    if (!shortcut.isEmpty()) a->setShortcut(shortcut);
+    if (!icon.isEmpty()) a->setIcon(kes::style::icon(icon));
+    if (slot) connect(a, &QAction::triggered, this, std::move(slot));
+    return a;
 }
 
 void EditorTab::setProblems(const ProblemList& problems)

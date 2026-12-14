@@ -51,19 +51,19 @@ private:
     QDialogButtonBox* buttons_;
 };
 
-struct ProjectSettings
+struct LocalizationSettings
 {
     QString sourceLanguage = QStringLiteral("en");
     QStringList extraFolders;
     QStringList cppFunctions;
 };
 
-class ProjectSettingsDialog : public QDialog
+class LocalizationSettingsDialog : public QDialog
 {
     Q_OBJECT
 public:
-    ProjectSettingsDialog(const ProjectSettings& settings, QWidget* parent = nullptr);
-    ProjectSettings settings() const;
+    LocalizationSettingsDialog(const LocalizationSettings& settings, QWidget* parent = nullptr);
+    LocalizationSettings settings() const;
 
 private:
     QLineEdit* source_;

@@ -200,7 +200,7 @@ namespace kle
         connect(actDeleteKey_, &QAction::triggered, this, &LocalizationTab::deleteSelectedKeys);
         connect(actAddLanguage_, &QAction::triggered, this, &LocalizationTab::addLanguage);
         connect(actRescan_, &QAction::triggered, this, &LocalizationTab::rescan);
-        connect(actSettings_, &QAction::triggered, this, &LocalizationTab::editProjectSettings);
+        connect(actSettings_, &QAction::triggered, this, &LocalizationTab::editLocalizationSettings);
         connect(actNext_, &QAction::triggered, this, &LocalizationTab::nextNeedsWork);
 
         QMenu* edit = addTabMenu(QStringLiteral("&Edit"));
@@ -321,13 +321,13 @@ namespace kle
         if (!paths.isValid())
         {
             if (error)
-                *error = QStringLiteral("No KES project found for\n%1\n\nOpen a .kproject file or a folder inside a game project.")
+                *error = QStringLiteral("No KES project found for %1.")
                              .arg(QDir::toNativeSeparators(path));
             return false;
         }
 
         paths_ = paths;
-        loadProjectSettings();
+        loadLocalizationSettings();
 
         QStringList errors;
         LocProject loaded;
@@ -448,7 +448,7 @@ namespace kle
         filter_->setVisibleLanguages(visible_);
         details_->setLanguages(visible_);
         updateLanguageMenu();
-        saveProjectSettings();
+        saveLocalizationSettings();
         updateStatus();
     }
 
@@ -493,7 +493,7 @@ namespace kle
         if (codes == visible_) return;
         visible_ = codes;
         details_->setLanguages(visible_);
-        saveProjectSettings();
+        saveLocalizationSettings();
     }
 
     void LocalizationTab::updateLanguageMenu()
@@ -560,18 +560,18 @@ namespace kle
             QString::fromLatin1(QCryptographicHash::hash(QDir::cleanPath(id).toLower().toUtf8(), QCryptographicHash::Md5).toHex());
     }
 
-    void LocalizationTab::loadProjectSettings()
+    void LocalizationTab::loadLocalizationSettings()
     {
         QSettings s;
         s.beginGroup(settingsGroup());
-        settings_ = ProjectSettings{};
+        settings_ = LocalizationSettings{};
         settings_.sourceLanguage = s.value(QStringLiteral("sourceLanguage"), QStringLiteral("en")).toString();
         settings_.extraFolders = s.value(QStringLiteral("extraFolders")).toStringList();
         settings_.cppFunctions = s.value(QStringLiteral("cppFunctions"), ScanSettings{}.cppFunctions).toStringList();
         s.endGroup();
     }
 
-    void LocalizationTab::saveProjectSettings() const
+    void LocalizationTab::saveLocalizationSettings() const
     {
         if (!loaded_) return;
         QSettings s;
@@ -684,15 +684,15 @@ namespace kle
         showStatus(QStringLiteral("Added %1. It is written to localization/%2.po on save.").arg(languageName(code), code), 8000);
     }
 
-    void LocalizationTab::editProjectSettings()
+    void LocalizationTab::editLocalizationSettings()
     {
         if (!loaded_) return;
-        ProjectSettingsDialog dialog(settings_, this);
+        LocalizationSettingsDialog dialog(settings_, this);
         if (dialog.exec() != QDialog::Accepted) return;
-        const ProjectSettings updated = dialog.settings();
+        const LocalizationSettings updated = dialog.settings();
         const bool sourceChanged = updated.sourceLanguage != settings_.sourceLanguage;
         settings_ = updated;
-        saveProjectSettings();
+        saveLocalizationSettings();
         if (sourceChanged)
         {
             QMessageBox::information(this, QString::fromLatin1(kTool),

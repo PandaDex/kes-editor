@@ -136,9 +136,9 @@ void AddLanguageDialog::validate()
     buttons_->button(QDialogButtonBox::Ok)->setEnabled(ok);
 }
 
-ProjectSettingsDialog::ProjectSettingsDialog(const ProjectSettings& settings, QWidget* parent) : QDialog(parent)
+LocalizationSettingsDialog::LocalizationSettingsDialog(const LocalizationSettings& settings, QWidget* parent) : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("Project Settings"));
+    setWindowTitle(QStringLiteral("Localization Settings"));
     auto* layout = new QVBoxLayout(this);
     auto* form = new QFormLayout;
     source_ = new QLineEdit(settings.sourceLanguage, this);
@@ -167,9 +167,9 @@ ProjectSettingsDialog::ProjectSettingsDialog(const ProjectSettings& settings, QW
     resize(520, sizeHint().height());
 }
 
-ProjectSettings ProjectSettingsDialog::settings() const
+LocalizationSettings LocalizationSettingsDialog::settings() const
 {
-    ProjectSettings s;
+    LocalizationSettings s;
     s.sourceLanguage = normalizeLanguageCode(source_->text());
     if (s.sourceLanguage.isEmpty()) s.sourceLanguage = QStringLiteral("en");
     for (const QString& line : folders_->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts))

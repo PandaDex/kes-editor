@@ -23,7 +23,7 @@ public:
     QString displayName() const override;
     bool isModified() const override;
     bool openFile(const QString& path, QString* error) override;
-    void newDocument() override;
+    bool newDocument() override;
     bool save() override;
     bool saveAs() override;
     void activated() override;

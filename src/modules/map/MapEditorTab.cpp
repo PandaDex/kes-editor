@@ -650,10 +650,12 @@ bool MapEditorTab::saveAs()
     return true;
 }
 
-void MapEditorTab::newDocument()
+bool MapEditorTab::newDocument()
 {
-    if (!toolBusy())
-        m_ctx->doc()->clear();
+    if (toolBusy())
+        return false;
+    m_ctx->doc()->clear();
+    return true;
 }
 
 bool MapEditorTab::openFile(const QString& path, QString* error)

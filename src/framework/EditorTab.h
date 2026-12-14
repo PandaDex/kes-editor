@@ -1,9 +1,13 @@
 #pragma once
 #include "framework/Problem.h"
+#include <QKeySequence>
 #include <QList>
 #include <QMainWindow>
+#include <functional>
 
 class EditorContext;
+class QAction;
+class QDockWidget;
 class QMenu;
 
 // One document tab in Forge's main window. A tab is a QMainWindow of its own, so it keeps its
@@ -24,8 +28,8 @@ public:
     virtual bool isModified() const = 0;
 
     virtual bool openFile(const QString& path, QString* error) = 0;
-    // Only for modules with one shared tab: start over with an empty document (after canClose()).
-    virtual void newDocument() {}
+    // File > New: on a fresh tab, or on the shared tab after canClose(). false = cancelled.
+    virtual bool newDocument() { return true; }
     virtual bool save() = 0; // falls back to saveAs() without a path
     virtual bool saveAs() = 0;
     // Asks to save unsaved changes; false = the user cancelled.
@@ -59,6 +63,8 @@ signals:
 protected:
     void showEvent(QShowEvent* event) override;
     QMenu* addTabMenu(const QString& title);
+    QDockWidget* addDock(const QString& title, const QString& objectName, QWidget* widget, Qt::DockWidgetArea area);
+    QAction* makeAction(const QString& text, const QKeySequence& shortcut, std::function<void()> slot, const QString& icon = {});
     void showStatus(const QString& text, int timeoutMs = 4000);
 
 private:

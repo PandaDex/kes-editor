@@ -79,10 +79,11 @@ namespace kme
         bool saveAs() override;
         void projectChanged() override;
         void assetSaved(const QString& path) override;
+        bool newDocument() override;
 
     private:
         void buildActions();
-        void newGraph();
+        void resetGraph(const QString& modelPath);
         void loadPreviewModel();
         void choosePreviewModel();
         void rescanClips();

@@ -124,7 +124,7 @@ namespace kme
         // Float, Int or Bool when a parameter node declares the name, else Float.
         AnimPortType parameterType(const QString& name) const;
 
-        void newDocument();
+        void newDocument(const QString& modelPath = {});
         AnimBlendTreeData toBlendTree(AnimGraphIds* ids = nullptr) const;
         void loadBlendTree(const AnimBlendTreeData& tree, QStringList* warnings = nullptr);
 

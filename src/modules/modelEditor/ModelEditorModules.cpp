@@ -6,11 +6,12 @@
 #include "AttachmentPanel.h"
 #include "GraphModel.h"
 #include "GraphParamsPanel.h"
-#include "KesProject.h"
+#include "framework/ContentPaths.h"
 #include "ModelDocument.h"
 #include "ModelViewport.h"
 #include "PreviewState.h"
 #include "SkeletonPanel.h"
+#include "SkeletalModelPicker.h"
 #include "anim_blend_tree.h"
 #include "core/EditorContext.h"
 #include "framework/graph/GraphEditor.h"
@@ -34,7 +35,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QScrollArea>
-#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -60,38 +60,9 @@ namespace kme
             return area;
         }
 
-        QDockWidget* addDock(QMainWindow* window, const QString& title, const QString& name, QWidget* w, Qt::DockWidgetArea area)
-        {
-            auto* d = new QDockWidget(title, window);
-            d->setObjectName(name);
-            d->setWidget(w);
-            window->addDockWidget(area, d);
-            return d;
-        }
-
-        QAction* makeAction(QObject* parent, const QString& text, const QKeySequence& ks, std::function<void()> slot, const QString& icon = {})
-        {
-            auto* a = new QAction(text, parent);
-            if (!ks.isEmpty()) a->setShortcut(ks);
-            if (!icon.isEmpty()) a->setIcon(kes::style::icon(icon));
-            if (slot) QObject::connect(a, &QAction::triggered, parent, std::move(slot));
-            return a;
-        }
-
-        QString lastDir(const PreviewState* preview)
-        {
-            const QString dir = QSettings().value("modelEditor/lastDir").toString();
-            return dir.isEmpty() ? preview->contentRoot() : dir;
-        }
-
-        void rememberDir(const QString& file)
-        {
-            QSettings().setValue("modelEditor/lastDir", QFileInfo(file).absolutePath());
-        }
-
         QString toContentPath(const PreviewState* preview, const QString& absolutePath)
         {
-            const QString rel = contentRelativePath(preview->contentRoot(), absolutePath);
+            const QString rel = forge::contentRelativePath(preview->contentRoot(), absolutePath);
             return rel.isEmpty() ? QDir::fromNativeSeparators(absolutePath) : rel;
         }
 
@@ -99,8 +70,8 @@ namespace kme
         QString contentRootFor(const EditorContext* ctx, const QString& file)
         {
             const QString project = ctx->projectDir();
-            if (file.isEmpty() || !contentRelativePath(project, file).isEmpty()) return project;
-            const QString found = findContentRoot(file);
+            if (file.isEmpty() || !forge::contentRelativePath(project, file).isEmpty()) return project;
+            const QString found = forge::findContentRoot(file);
             return found.isEmpty() ? project : found;
         }
 
@@ -171,11 +142,11 @@ namespace kme
         setCentralWidget(m_view);
 
         m_skeleton = new SkeletonPanel(m_doc, m_preview);
-        addDock(this, "Skeleton", "SkeletonDock", m_skeleton, Qt::LeftDockWidgetArea);
+        addDock("Skeleton", "SkeletonDock", m_skeleton, Qt::LeftDockWidgetArea);
         m_attachments = new AttachmentPanel(m_doc, m_preview);
-        QDockWidget* props = addDock(this, "Properties", "PropertiesDock", scrolled(m_attachments), Qt::RightDockWidgetArea);
+        QDockWidget* props = addDock("Properties", "PropertiesDock", scrolled(m_attachments), Qt::RightDockWidgetArea);
         m_animation = new AnimationPanel(m_preview, false);
-        addDock(this, "Animation", "AnimationDock", m_animation, Qt::BottomDockWidgetArea);
+        addDock("Animation", "AnimationDock", m_animation, Qt::BottomDockWidgetArea);
 
         m_statusContent = new QLabel;
         statusBar()->addPermanentWidget(m_statusContent);
@@ -186,10 +157,8 @@ namespace kme
         if (m_doc->selection().kind != Selection::None) props->raise(); });
         connect(m_animation, &AnimationPanel::browseClipRequested, this, [this]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.anim)");
-        if (path.isEmpty()) return;
-        rememberDir(path);
-        m_animation->selectClip(toContentPath(m_preview, path)); });
+        const QString clip = browseContentFile(this, m_preview, "Open Clip", "Animation clips (*.anim)");
+        if (!clip.isEmpty()) m_animation->selectClip(clip); });
 
         buildActions();
         updateContentRoot();
@@ -208,24 +177,24 @@ namespace kme
         QMenu* edit = addTabMenu("&Edit");
         edit->addActions({ undo, redo });
         edit->addSeparator();
-        edit->addAction(makeAction(this, "&Delete", QKeySequence::Delete, [this]
+        edit->addAction(makeAction("&Delete", QKeySequence::Delete, [this]
             { m_skeleton->deleteSelected(); }, "trash"));
 
         QMenu* model = addTabMenu("&Model");
-        model->addAction(makeAction(this, "Add &Socket", QKeySequence("Ctrl+Alt+S"), [this]
+        model->addAction(makeAction("Add &Socket", QKeySequence("Ctrl+Alt+S"), [this]
             { m_skeleton->addSocket(); }, "plus"));
-        model->addAction(makeAction(this, "Add &Collider", QKeySequence("Ctrl+Shift+C"), [this]
+        model->addAction(makeAction("Add &Collider", QKeySequence("Ctrl+Shift+C"), [this]
             { m_skeleton->addCollider(); }, "plus"));
-        model->addAction(makeAction(this, QString::fromUtf8("Attach &Model…"), QKeySequence("Ctrl+Shift+M"), [this]
+        model->addAction(makeAction(QString::fromUtf8("Attach &Model…"), QKeySequence("Ctrl+Shift+M"), [this]
             { m_skeleton->addChildModel(); }, "plus"));
         model->addSeparator();
-        model->addAction(makeAction(this, "&Frame Model", QKeySequence(), [this]
+        model->addAction(makeAction("&Frame Model", QKeySequence(), [this]
             { m_view->frameModel(); }));
 
         auto* gizmoGroup = new QActionGroup(this);
-        QAction* moveAct = makeAction(this, "&Move Gizmo", QKeySequence(), [this]
+        QAction* moveAct = makeAction("&Move Gizmo", QKeySequence(), [this]
             { m_view->setGizmoMode(ModelViewport::GizmoMode::Move); });
-        QAction* rotateAct = makeAction(this, "&Rotate Gizmo", QKeySequence(), [this]
+        QAction* rotateAct = makeAction("&Rotate Gizmo", QKeySequence(), [this]
             { m_view->setGizmoMode(ModelViewport::GizmoMode::Rotate); });
         for (QAction* a : { moveAct, rotateAct })
         {
@@ -374,13 +343,13 @@ namespace kme
         m_emptyLibrary = new QWidget;
         m_libraries->addWidget(m_emptyLibrary);
         m_inspectors = new QStackedWidget;
-        addDock(this, "Node Library", "LibraryDock", m_libraries, Qt::LeftDockWidgetArea);
-        QDockWidget* node = addDock(this, "Node", "NodeDock", m_inspectors, Qt::RightDockWidgetArea);
+        addDock("Node Library", "LibraryDock", m_libraries, Qt::LeftDockWidgetArea);
+        QDockWidget* node = addDock("Node", "NodeDock", m_inspectors, Qt::RightDockWidgetArea);
         m_params = new GraphParamsPanel(m_preview);
-        QDockWidget* params = addDock(this, "Graph Parameters", "ParamsDock", scrolled(m_params), Qt::RightDockWidgetArea);
+        QDockWidget* params = addDock("Graph Parameters", "ParamsDock", scrolled(m_params), Qt::RightDockWidgetArea);
         splitDockWidget(node, params, Qt::Vertical);
         m_animation = new AnimationPanel(m_preview, true);
-        addDock(this, "Animation", "AnimationDock", m_animation, Qt::BottomDockWidgetArea);
+        addDock("Animation", "AnimationDock", m_animation, Qt::BottomDockWidgetArea);
 
         m_statusModel = new QLabel;
         statusBar()->addPermanentWidget(m_statusModel);
@@ -397,15 +366,13 @@ namespace kme
         connect(m_preview, &PreviewState::poseChanged, this, &AnimGraphTab::updateWeights);
         connect(m_animation, &AnimationPanel::browseClipRequested, this, [this]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Open Clip", lastDir(m_preview), "Animation clips (*.anim)");
-        if (path.isEmpty()) return;
-        rememberDir(path);
-        m_animation->selectClip(toContentPath(m_preview, path)); });
+        const QString clip = browseContentFile(this, m_preview, "Open Clip", "Animation clips (*.anim)");
+        if (!clip.isEmpty()) m_animation->selectClip(clip); });
 
         m_path = { Layer{ m_graph, nullptr } };
         graphEditor(m_graph);
         buildActions();
-        newGraph();
+        resetGraph({});
         m_preview->setMode(PreviewState::Mode::Graph);
         m_preview->setPlaying(true);
         restoreLayout();
@@ -675,38 +642,38 @@ namespace kme
             };
         };
 
-        QAction* cut = makeAction(this, "Cu&t", QKeySequence::Cut, onGraph([](auto* e)
+        QAction* cut = makeAction("Cu&t", QKeySequence::Cut, onGraph([](auto* e)
                                                                        { e->scene()->cutSelection(); }));
-        QAction* copy = makeAction(this, "&Copy", QKeySequence::Copy, onGraph([](auto* e)
+        QAction* copy = makeAction("&Copy", QKeySequence::Copy, onGraph([](auto* e)
                                                                           { e->scene()->copySelection(); }),
             "copy");
-        QAction* paste = makeAction(this, "&Paste", QKeySequence::Paste, onGraph([](auto* e)
+        QAction* paste = makeAction("&Paste", QKeySequence::Paste, onGraph([](auto* e)
                                                                              { e->scene()->paste(e->view()->cursorScenePos()); }));
-        QAction* duplicate = makeAction(this, "&Duplicate", QKeySequence("Ctrl+D"), onGraph([](auto* e)
+        QAction* duplicate = makeAction("&Duplicate", QKeySequence("Ctrl+D"), onGraph([](auto* e)
                                                                                         { e->scene()->duplicateSelection(); }));
-        QAction* remove = makeAction(this, "De&lete", QKeySequence::Delete, [this]
+        QAction* remove = makeAction("De&lete", QKeySequence::Delete, [this]
             {
             if (nodegraph::GraphEditor* e = currentGraphEditor()) e->scene()->deleteSelection();
             else if (StateMachineEditor* m = currentMachineEditor()) m->scene()->deleteSelection(); }, "trash");
-        QAction* selectAll = makeAction(this, "Select &All", QKeySequence::SelectAll, [this]
+        QAction* selectAll = makeAction("Select &All", QKeySequence::SelectAll, [this]
             {
             if (nodegraph::GraphEditor* e = currentGraphEditor()) e->scene()->selectNodes(e->model()->nodeIds());
             else if (StateMachineEditor* m = currentMachineEditor()) m->scene()->selectAllStates(); });
-        QAction* addNode = makeAction(this, QString::fromUtf8("&Add Node / State…"), QKeySequence("Shift+A"), [this]
+        QAction* addNode = makeAction(QString::fromUtf8("&Add Node / State…"), QKeySequence("Shift+A"), [this]
             {
             if (nodegraph::GraphEditor* e = currentGraphEditor()) e->showAddNodePopup();
             else if (StateMachineEditor* m = currentMachineEditor()) m->scene()->addStateAt(m->view()->cursorScenePos()); }, "plus");
-        QAction* frameAll = makeAction(this, "Frame &All", QKeySequence(Qt::Key_F), onView([](auto* v)
+        QAction* frameAll = makeAction("Frame &All", QKeySequence(Qt::Key_F), onView([](auto* v)
                                                                                         { v->frameAll(); }));
-        QAction* frameSelection = makeAction(this, "Frame &Selection", QKeySequence("Shift+F"), onView([](auto* v)
+        QAction* frameSelection = makeAction("Frame &Selection", QKeySequence("Shift+F"), onView([](auto* v)
                                                                                                     { v->frameSelection(); }));
-        QAction* zoomIn = makeAction(this, "Zoom &In", QKeySequence::ZoomIn, onView([](auto* v)
+        QAction* zoomIn = makeAction("Zoom &In", QKeySequence::ZoomIn, onView([](auto* v)
                                                                                  { v->zoomBy(1.2); }));
-        QAction* zoomOut = makeAction(this, "Zoom &Out", QKeySequence::ZoomOut, onView([](auto* v)
+        QAction* zoomOut = makeAction("Zoom &Out", QKeySequence::ZoomOut, onView([](auto* v)
                                                                                     { v->zoomBy(1 / 1.2); }));
-        QAction* zoomReset = makeAction(this, "&Reset Zoom", QKeySequence("Ctrl+0"), onView([](auto* v)
+        QAction* zoomReset = makeAction("&Reset Zoom", QKeySequence("Ctrl+0"), onView([](auto* v)
                                                                                          { v->resetZoom(); }));
-        QAction* up = makeAction(this, "&Up One Level", QKeySequence("Alt+Up"), [this]
+        QAction* up = makeAction("&Up One Level", QKeySequence("Alt+Up"), [this]
             { goToDepth(int(m_path.size()) - 2); });
         m_snap = new QAction("Snap to &Grid", this);
         m_snap->setCheckable(true);
@@ -730,13 +697,13 @@ namespace kme
         edit->addActions({ selectAll, addNode });
 
         QMenu* graph = addTabMenu("&Graph");
-        graph->addAction(makeAction(this, "&Restart Preview", QKeySequence("Ctrl+R"), [this]
+        graph->addAction(makeAction("&Restart Preview", QKeySequence("Ctrl+R"), [this]
             { m_preview->restartGraph(); }));
         graph->addAction(up);
         graph->addSeparator();
-        graph->addAction(makeAction(this, QString::fromUtf8("Set Preview &Model…"), QKeySequence(), [this]
+        graph->addAction(makeAction(QString::fromUtf8("Set Preview &Model…"), QKeySequence(), [this]
             { choosePreviewModel(); }, "open"));
-        graph->addAction(makeAction(this, "&Edit Preview Model", QKeySequence(), [this]
+        graph->addAction(makeAction("&Edit Preview Model", QKeySequence(), [this]
             {
         if (m_doc->isOpen()) emit openRequested(m_doc->path());
         else showStatus("The graph has no preview model yet."); }));
@@ -777,12 +744,10 @@ namespace kme
         h->addWidget(browse);
         connect(combo, &QComboBox::currentIndexChanged, row, [apply, combo](int)
             { apply(combo->currentData().toString()); });
-        connect(browse, &QToolButton::clicked, row, [this, apply]
+        connect(browse, &QToolButton::clicked, row, [this, apply, current]
             {
-        const QString path = QFileDialog::getOpenFileName(this, "Pick Clip", lastDir(m_preview), "Animation clips (*.anim)");
-        if (path.isEmpty()) return;
-        rememberDir(path);
-        const QString rel = toContentPath(m_preview, path);
+        const QString rel = browseContentFile(this, m_preview, "Pick Clip", "Animation clips (*.anim)", current);
+        if (rel.isEmpty()) return;
         if (QDir::isAbsolutePath(rel)) showStatus("The clip is outside the content folder; the game will not find it.", 8000);
         apply(rel); });
         return row;
@@ -798,9 +763,17 @@ namespace kme
         return !m_graphDoc->undoStack()->isClean();
     }
 
-    void AnimGraphTab::newGraph()
+    bool AnimGraphTab::newDocument()
     {
-        m_graphDoc->newDocument();
+        const QString model = pickSkeletalModel(this, m_preview->contentRoot());
+        if (model.isEmpty()) return false;
+        resetGraph(model);
+        return true;
+    }
+
+    void AnimGraphTab::resetGraph(const QString& modelPath)
+    {
+        m_graphDoc->newDocument(modelPath);
         m_path = { Layer{ m_graph, nullptr } };
         showCurrentLayer();
         m_graphPath.clear();
@@ -832,7 +805,9 @@ namespace kme
 
         m_preview->restartGraph();
         QTimer::singleShot(0, this, [this]
-            { graphEditor(m_graph)->view()->frameAll(); });
+            {
+            graphEditor(m_graph)->view()->frameAll();
+            if (m_graph->modelPath().isEmpty()) choosePreviewModel(); });
         emit titleChanged();
         return true;
     }
@@ -863,7 +838,7 @@ namespace kme
         QString suggestion = m_graphPath;
         if (suggestion.isEmpty())
         {
-            const QString dir = m_doc->isOpen() ? QFileInfo(m_doc->path()).absolutePath() : lastDir(m_preview);
+            const QString dir = m_doc->isOpen() ? QFileInfo(m_doc->path()).absolutePath() : m_preview->contentRoot();
             const QString stem = m_doc->isOpen() ? QFileInfo(m_doc->path()).completeBaseName() : QStringLiteral("animation");
             suggestion = QDir(dir).absoluteFilePath(stem + ".ag");
         }
@@ -871,7 +846,6 @@ namespace kme
         if (path.isEmpty()) return false;
         if (!path.endsWith(".ag", Qt::CaseInsensitive)) path += ".ag";
         m_graphPath = QFileInfo(path).absoluteFilePath();
-        rememberDir(path);
         return save();
     }
 
@@ -890,11 +864,8 @@ namespace kme
 
     void AnimGraphTab::choosePreviewModel()
     {
-        const QString start = m_doc->isOpen() ? QFileInfo(m_doc->path()).absolutePath() : lastDir(m_preview);
-        const QString path = QFileDialog::getOpenFileName(this, "Preview Model", start, "KES models (*.mdl)");
-        if (path.isEmpty()) return;
-        rememberDir(path);
-        const QString rel = toContentPath(m_preview, path);
+        const QString rel = pickSkeletalModel(this, m_preview->contentRoot(), m_graph->modelPath());
+        if (rel.isEmpty() || rel == m_graph->modelPath()) return;
         m_graph->edit("Set graph model", [&]
             { m_graph->setModelPath(rel); });
     }
@@ -905,7 +876,7 @@ namespace kme
         if (file.isEmpty() || !QFileInfo::exists(file))
         {
             if (m_doc->isOpen()) m_doc->close();
-            m_statusModel->setText(m_graph->modelPath().isEmpty() ? QStringLiteral("No preview model (Graph > Set Preview Model)")
+            m_statusModel->setText(m_graph->modelPath().isEmpty() ? QStringLiteral("No preview model")
                                                                   : QString("Preview model missing: %1").arg(m_graph->modelPath()));
         }
         else if (QFileInfo(file).absoluteFilePath().compare(m_doc->path(), Qt::CaseInsensitive) != 0)

@@ -52,27 +52,6 @@ namespace kpe
 
         const char* kStageTitles[] = { "Emitter Update", "Particle Spawn", "Particle Update", "Render" };
 
-        QDockWidget* addDock(QMainWindow* window, const QString& title, const QString& name, QWidget* w, Qt::DockWidgetArea area)
-        {
-            auto* d = new QDockWidget(title, window);
-            d->setObjectName(name);
-            d->setWidget(w);
-            window->addDockWidget(area, d);
-            return d;
-        }
-
-        QAction* makeAction(QObject* parent, const QString& text, const QKeySequence& ks, std::function<void()> slot, const QString& icon = {})
-        {
-            auto* a = new QAction(text, parent);
-            if (!ks.isEmpty())
-                a->setShortcut(ks);
-            if (!icon.isEmpty())
-                a->setIcon(kes::style::icon(icon));
-            if (slot)
-                QObject::connect(a, &QAction::triggered, parent, std::move(slot));
-            return a;
-        }
-
         QDoubleSpinBox* doubleSpin(double value, double min, double max, double step)
         {
             auto* s = new QDoubleSpinBox;
@@ -180,11 +159,11 @@ namespace kpe
         m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
         m_tree->setIndentation(14);
         stackLayout->addWidget(m_tree, 1);
-        addDock(this, "System", "ParticleStackDock", stackPanel, Qt::LeftDockWidgetArea);
+        addDock("System", "ParticleStackDock", stackPanel, Qt::LeftDockWidgetArea);
 
         m_details = new QScrollArea;
         m_details->setWidgetResizable(true);
-        addDock(this, "Details", "ParticleDetailsDock", m_details, Qt::RightDockWidgetArea);
+        addDock("Details", "ParticleDetailsDock", m_details, Qt::RightDockWidgetArea);
 
         m_stats = new QLabel;
         statusBar()->addPermanentWidget(m_stats);
@@ -209,10 +188,10 @@ namespace kpe
             { showContextMenu(m_tree->viewport()->mapFromGlobal(addModuleButton->mapToGlobal(QPoint(0, addModuleButton->height())))); });
         stackBar->addWidget(addModuleButton);
         stackBar->addSeparator();
-        stackBar->addAction(makeAction(this, "Move Up", {}, [this] { moveSelected(-1); }, "up"));
-        stackBar->addAction(makeAction(this, "Move Down", {}, [this] { moveSelected(1); }, "down"));
-        stackBar->addAction(makeAction(this, "Duplicate", {}, [this] { duplicateSelected(); }, "copy"));
-        stackBar->addAction(makeAction(this, "Delete", {}, [this] { removeSelected(); }, "trash"));
+        stackBar->addAction(makeAction("Move Up", {}, [this] { moveSelected(-1); }, "up"));
+        stackBar->addAction(makeAction("Move Down", {}, [this] { moveSelected(1); }, "down"));
+        stackBar->addAction(makeAction("Duplicate", {}, [this] { duplicateSelected(); }, "copy"));
+        stackBar->addAction(makeAction("Delete", {}, [this] { removeSelected(); }, "trash"));
 
         connect(m_tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item)
             {
@@ -318,7 +297,7 @@ namespace kpe
         redo->setShortcuts({ QKeySequence::Redo, QKeySequence("Ctrl+Y") });
         redo->setIcon(kes::style::icon("redo"));
 
-        QAction* remove = makeAction(this, "Delete Module", QKeySequence::Delete, [this] { removeSelected(); }, "trash");
+        QAction* remove = makeAction("Delete Module", QKeySequence::Delete, [this] { removeSelected(); }, "trash");
         remove->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         m_tree->addAction(remove);
 
@@ -326,8 +305,8 @@ namespace kpe
         edit->addActions({ undo, redo });
         edit->addSeparator();
         edit->addAction(remove);
-        edit->addAction(makeAction(this, "Duplicate", QKeySequence("Ctrl+D"), [this] { duplicateSelected(); }, "copy"));
-        edit->addAction(makeAction(this, "Remove Unused Graphs", {}, [this]
+        edit->addAction(makeAction("Duplicate", QKeySequence("Ctrl+D"), [this] { duplicateSelected(); }, "copy"));
+        edit->addAction(makeAction("Remove Unused Graphs", {}, [this]
             {
                 m_doc->edit("Remove unused graphs", [](ParticleSystemData& d)
                     {
@@ -364,7 +343,7 @@ namespace kpe
         // Preview toolbar
         QToolBar* bar = addToolBar("Preview");
         bar->setObjectName("ParticlePreviewBar");
-        QAction* play = makeAction(this, "Pause", {}, {});
+        QAction* play = makeAction("Pause", {}, {});
         play->setCheckable(true);
         play->setToolTip("Play / pause the simulation (Space in the viewport)");
         connect(play, &QAction::toggled, this, [this, play](bool paused)
@@ -373,7 +352,7 @@ namespace kpe
                 play->setText(paused ? "Play" : "Pause");
             });
         bar->addAction(play);
-        bar->addAction(makeAction(this, "Restart", QKeySequence("Ctrl+R"), [this] { m_view->restart(); }));
+        bar->addAction(makeAction("Restart", QKeySequence("Ctrl+R"), [this] { m_view->restart(); }));
         auto* speed = new QComboBox;
         for (const char* s : { "0.1x", "0.25x", "0.5x", "1x", "2x" })
             speed->addItem(s);
@@ -397,7 +376,7 @@ namespace kpe
         toggle("Loop", true, "Restart the preview when the system finishes", [this](bool on) { m_view->setLooping(on); });
         toggle("Move", false, "Move the system in a circle (trails, spawn per unit, inherit velocity)", [this](bool on) { m_view->setMoving(on); });
         toggle("Floor", true, "Show the floor the particle lights shine on", [this](bool on) { m_view->setShowFloor(on); });
-        bar->addAction(makeAction(this, "Frame", {}, [this] { m_view->frameParticles(); }));
+        bar->addAction(makeAction("Frame", {}, [this] { m_view->frameParticles(); }));
         auto* lighting = new QComboBox;
         lighting->addItems({ "Day", "Dusk", "Night" });
         lighting->setToolTip("Preview lighting. Day is close to the game's default ambient; Night shows particle lights best.");

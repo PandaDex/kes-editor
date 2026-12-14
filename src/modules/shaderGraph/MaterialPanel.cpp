@@ -206,8 +206,7 @@ QString MaterialPanel::pickRelative(const QString& path, const QString& what)
     const QString relative = contentRelativePath(m_contentRoot, path);
     if (relative.isEmpty())
         QMessageBox::warning(this, QString("%1 outside content").arg(what.left(1).toUpper() + what.mid(1)),
-                             QString("Materials reference files relative to the content folder. "
-                                     "Open the project (File > Open Project) and pick a %1 inside it.").arg(what));
+                             QString("Pick a %1 inside the content folder.").arg(what));
     return relative;
 }
 

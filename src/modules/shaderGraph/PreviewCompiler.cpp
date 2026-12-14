@@ -32,7 +32,7 @@ void PreviewCompiler::start()
     m_log.clear();
 
     if (m_slangc.isEmpty()) {
-        emit failed(QStringLiteral("slangc not found. Use File > Locate slangc."));
+        emit failed(QStringLiteral("slangc not found."));
         return;
     }
 

@@ -1,6 +1,6 @@
 #include "AttachmentPanel.h"
 
-#include "KesProject.h"
+#include "framework/ContentPaths.h"
 #include "ui/KesStyle.h"
 #include "ModelDocument.h"
 #include "PreviewState.h"
@@ -73,11 +73,11 @@ namespace kme
     {
         const QString root = preview->contentRoot();
         QString start = current.isEmpty() ? QString() : QFileInfo(preview->resolvePath(current)).absolutePath();
-        if (start.isEmpty() || !QFileInfo(start).isDir()) start = QSettings().value("modelEditor/lastContentDir", root).toString();
+        if (start.isEmpty() || !QFileInfo(start).isDir()) start = QSettings().value("tabs/model/lastDir", root).toString();
         const QString file = QFileDialog::getOpenFileName(parent, title, start, filter);
         if (file.isEmpty()) return {};
-        QSettings().setValue("modelEditor/lastContentDir", QFileInfo(file).absolutePath());
-        const QString rel = contentRelativePath(root, file);
+        QSettings().setValue("tabs/model/lastDir", QFileInfo(file).absolutePath());
+        const QString rel = forge::contentRelativePath(root, file);
         return rel.isEmpty() ? QDir::fromNativeSeparators(file) : rel;
     }
 

@@ -452,10 +452,11 @@ namespace kme
         return AnimPortType::Float;
     }
 
-    void AnimGraphDocument::newDocument()
+    void AnimGraphDocument::newDocument(const QString& modelPath)
     {
         restore(QJsonObject{ { "root", QJsonObject{ { "format", m_root->domain().format() }, { "nodes", QJsonArray() }, { "connections", QJsonArray() } } } });
         m_root->addNode(QStringLiteral("Output"), QPointF(300, 0));
+        m_root->setModelPath(modelPath);
         m_undo.clear();
     }
 

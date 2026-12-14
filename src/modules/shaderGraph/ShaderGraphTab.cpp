@@ -488,7 +488,7 @@ namespace sne
         if (!handWritten.isEmpty())
         {
             const auto r = QMessageBox::question(this, "Overwrite files",
-                QString("These files weren't written by this tool:\n\n%1\n\nOverwrite them?").arg(handWritten.join('\n')),
+                QString("These files weren't written by the shader graph:\n\n%1\n\nOverwrite them?").arg(handWritten.join('\n')),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
             if (r != QMessageBox::Yes) return;
         }

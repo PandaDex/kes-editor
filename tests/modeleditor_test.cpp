@@ -1,6 +1,7 @@
 // test model: "lower" at the origin, "upper" 1 unit above it, clip bends "upper" 90 deg around Z over 1s
 #include "modules/modelEditor/GraphModel.h"
 #include "modules/modelEditor/ModelDocument.h"
+#include "modules/modelEditor/SkeletalModelPicker.h"
 #include "anim_blend_tree.h"
 #include "animation_pose.h"
 
@@ -99,6 +100,14 @@ int main(int argc, char** argv)
     EXPECT(SaveKModelFile(modelPath.toUtf8().constData(), makeModel()));
     EXPECT(QDir(contentRoot).mkpath("anims"));
     EXPECT(SaveAnimationClipFile(QDir(contentRoot).filePath(clipPath).toUtf8().constData(), makeBend()));
+
+    KModelData staticModel = makeModel();
+    staticModel.bones.clear();
+    for (KModelNode& n : staticModel.nodes)
+        n.boneIndex = -1;
+    staticModel.meshes[0].vertices[2].boneIndices[0] = 0;
+    EXPECT(SaveKModelFile(QDir(contentRoot).filePath("props/crate.mdl").toUtf8().constData(), staticModel));
+    EXPECT(kme::findSkeletalModels(contentRoot) == QStringList{ "model.mdl" });
 
     kme::ModelDocument doc;
     QString error;

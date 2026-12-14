@@ -505,7 +505,13 @@ void MainWindow::newDocument(const EditorModule* module)
             return;
         }
     }
-    addTab(module->createTab(m_ctx), module->closable());
+    EditorTab* tab = module->createTab(m_ctx);
+    if (!tab->newDocument())
+    {
+        delete tab;
+        return;
+    }
+    addTab(tab, module->closable());
 }
 
 void MainWindow::openProjectTool(const EditorModule* module)

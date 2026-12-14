@@ -61,8 +61,8 @@ namespace kle
         void setVisibleLanguages(const QStringList& codes);
         void readVisibleFromHeader();
 
-        void loadProjectSettings();
-        void saveProjectSettings() const;
+        void loadLocalizationSettings();
+        void saveLocalizationSettings() const;
         QString settingsGroup() const;
 
         void reload();
@@ -70,14 +70,14 @@ namespace kle
         void addKeys(const QStringList& keys);
         void deleteSelectedKeys();
         void addLanguage();
-        void editProjectSettings();
+        void editLocalizationSettings();
         void nextNeedsWork();
 
         QString currentKey() const;
         void selectKey(const QString& key);
 
         ProjectPaths paths_;
-        ProjectSettings settings_;
+        LocalizationSettings settings_;
         LocProject project_;
         ScanResult scan_;
         bool scanned_ = false;

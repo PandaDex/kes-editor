@@ -1,5 +1,6 @@
 #include "assets/AssetTemplates.h"
 #include "modules/modelEditor/AnimGraphDocument.h"
+#include "modules/modelEditor/SkeletalModelPicker.h"
 #include "modules/particles/ParticleDocument.h"
 #include "core/EditorContext.h"
 #include "core/MapDocument.h"
@@ -235,9 +236,20 @@ QString createAsset(EditorContext *ctx, QWidget *parent, const AssetTemplate &tm
         ctx->log(QObject::tr("Open a project before creating assets."), LogLevel::Warning);
         return {};
     }
-    const QString dir = folder.isEmpty() ? QDir(content).absoluteFilePath(tmpl.folder) : folder;
-
+    QString dir = folder.isEmpty() ? QDir(content).absoluteFilePath(tmpl.folder) : folder;
     QString suggestion = "new_" + sanitizeName(tmpl.label.section('(', 0, 0).toLower());
+
+    QString model;
+    if (tmpl.suffix == "ag")
+    {
+        model = kme::pickSkeletalModel(parent, content);
+        if (model.isEmpty())
+            return {};
+        const QFileInfo modelFile(QDir(content).absoluteFilePath(model));
+        if (folder.isEmpty())
+            dir = modelFile.absolutePath();
+        suggestion = modelFile.completeBaseName();
+    }
     while (true)
     {
         bool ok = false;
@@ -272,7 +284,7 @@ QString createAsset(EditorContext *ctx, QWidget *parent, const AssetTemplate &tm
         else if (tmpl.suffix == "ag")
         {
             kme::AnimGraphDocument graph;
-            graph.newDocument();
+            graph.newDocument(model);
             std::string saveError;
             written = SaveAnimBlendTreeFile(path.toUtf8().constData(), graph.toBlendTree(), &saveError);
             error = QString::fromStdString(saveError);
