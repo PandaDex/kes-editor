@@ -21,7 +21,7 @@ namespace kme
     {
         QStringList models;
         if (contentRoot.isEmpty()) return models;
-        QDirIterator it(contentRoot, { "*.mdl" }, QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator it(contentRoot, { "*.mdl" }, QDir::Files, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
         while (it.hasNext())
         {
             const QString file = it.next();
